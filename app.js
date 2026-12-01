@@ -1,10 +1,7 @@
 // =====================================================
 //  BLOG LETRAS CAMPUS III — lógica do site
-//  Login, aprovação de alunos, diretório de integrantes,
+//  Modo público temporário (sem login obrigatório),
 //  mural de avisos, listagem, moderação, envio e TCC.
-//
-//  IMPORTANTE: as regras de segurança (RLS) ficam no banco.
-//  Rode o arquivo supabase_schema.sql no SQL Editor do Supabase.
 // =====================================================
 (() => {
   'use strict';
@@ -133,9 +130,7 @@
         await navigator.clipboard.writeText(text);
         return true;
       }
-    } catch (_) {
-      // Fallback abaixo
-    }
+    } catch (_) {}
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
@@ -225,7 +220,7 @@
 
   const isAdmin = () => Boolean(state.profile && state.profile.role === 'admin' && state.profile.approved);
   const canDelete = () => isAdmin();
-  const canManageAccess = (p) => Boolean(p && p.visibility === 'private' && (isAdmin() || p.user_id === state.user?.id));
+  const canManageAccess = (p) => Boolean(p && p.visibility === 'private' && state.user && (isAdmin() || p.user_id === state.user.id));
 
   // ---------- Telas ----------
   const screens = {
@@ -318,7 +313,7 @@
     });
   }
 
-  // ---------- Login / cadastro ----------
+  // ---------- Login / cadastro (mantido apenas para admins que queiram entrar) ----------
   $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
     const which = tab.dataset.tab;
     $$('.tab').forEach((t) => {
@@ -336,16 +331,6 @@
     const input = $('input[name="password"]', cb.closest('form'));
     if (input) input.type = cb.checked ? 'text' : 'password';
   }));
-
-  const regPhoneInput = $('#form-register input[name="phone"]');
-  if (regPhoneInput) {
-    regPhoneInput.addEventListener('input', (e) => {
-      const d = e.target.value.replace(/\D/g, '').slice(0, 11);
-      if (d.length > 6) e.target.value = `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
-      else if (d.length > 2) e.target.value = `(${d.slice(0, 2)}) ${d.slice(2)}`;
-      else if (d.length > 0) e.target.value = `(${d}`;
-    });
-  }
 
   function setError(form, msg) {
     const p = $('.form-error', form);
@@ -368,10 +353,8 @@
   function authMessage(error) {
     const m = ((error && error.message) || '').toLowerCase();
     if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
-    if (m.includes('already registered') || m.includes('already been registered')) return 'Este e-mail já possui conta. Use a aba Entrar.';
     if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
     if (m.includes('valid email') || m.includes('invalid email')) return 'Digite um e-mail válido.';
-    if (m.includes('password')) return 'A senha precisa ter pelo menos 8 caracteres.';
     return 'Não foi possível concluir. Tente novamente.';
   }
 
@@ -392,62 +375,15 @@
     });
   }
 
-  const registerForm = $('#form-register');
-  if (registerForm) {
-    registerForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = e.currentTarget;
-      setError(f, '');
-      const name = f.elements.name.value.trim();
-      const email = f.elements.email.value.trim();
-      const phone = f.elements.phone.value.trim();
-      const phoneDigits = phone.replace(/\D/g, '');
-      const password = f.elements.password.value;
-      if (name.length < 2) return setError(f, 'Digite seu nome.');
-      if (!email) return setError(f, 'Digite seu e-mail.');
-      if (phoneDigits.length < 10) return setError(f, 'Digite um número de celular válido com DDD.');
-      if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
-      const btn = $('button[type="submit"]', f);
-      setBusy(btn, true, 'Enviando solicitação…');
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { name, phone: formatPhone(phoneDigits) } },
-      });
-      setBusy(btn, false);
-      if (error) return setError(f, authMessage(error));
-      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        return setError(f, 'Este e-mail já possui conta. Use a aba Entrar.');
-      }
-      f.reset();
-      toast('Solicitação enviada! Confirme seu e-mail (se solicitado) e aguarde aprovação de um administrador.', 'success');
-    });
-  }
-
   const logoutBtn = $('#logout-btn');
-  if (logoutBtn) logoutBtn.addEventListener('click', async () => { await sb.auth.signOut(); });
-
-  const pendingLogoutBtn = $('#pending-logout-btn');
-  if (pendingLogoutBtn) pendingLogoutBtn.addEventListener('click', async () => { await sb.auth.signOut(); });
-
-  async function checkApproval(silent = false) {
-    if (!state.user) return;
-    const btn = $('#pending-refresh-btn');
-    if (!silent) setBusy(btn, true, 'Verificando…');
-    const profile = await loadProfile(state.user);
-    if (!silent) setBusy(btn, false);
-    if (profile && profile.approved) {
-      currentUserId = null;
-      const { data } = await sb.auth.getSession();
-      await handleSession(data.session);
-      toast('Acesso liberado! Bem-vindo(a)!', 'success');
-    } else if (!silent) {
-      toast('Seu cadastro ainda está aguardando aprovação de um administrador.', 'info');
-    }
-  }
-  const pendingRefreshBtn = $('#pending-refresh-btn');
-  if (pendingRefreshBtn) {
-    pendingRefreshBtn.addEventListener('click', () => checkApproval(false));
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      if (state.user) {
+        await sb.auth.signOut();
+      } else {
+        showScreen('auth');
+      }
+    });
   }
 
   // ---------- Botões exclusivos de admin no topo ----------
@@ -469,7 +405,7 @@
     badge.hidden = totalPending === 0;
   }
 
-  // ---------- Sessão ----------
+  // ---------- Sessão / Modo Público ----------
   let currentUserId = null;
   let sessionQueue = Promise.resolve();
 
@@ -485,7 +421,7 @@
     return {
       name: (user.user_metadata && user.user_metadata.name) || user.email.split('@')[0],
       role: 'user',
-      approved: false,
+      approved: true,
       email: user.email,
       phone: user.user_metadata?.phone || '',
     };
@@ -506,14 +442,16 @@
         state.usersLoaded = true;
       }
     } else {
-      const { data, error } = await sb.from('profiles_public')
-        .select('id, name, role, approved')
-        .order('name', { ascending: true })
-        .limit(500);
-      if (!error && data) {
-        state.usersList = data.filter((u) => u.approved);
-        state.usersLoaded = true;
-      }
+      try {
+        const { data, error } = await sb.from('profiles_public')
+          .select('id, name, role, approved')
+          .order('name', { ascending: true })
+          .limit(500);
+        if (!error && data) {
+          state.usersList = data.filter((u) => u.approved);
+          state.usersLoaded = true;
+        }
+      } catch (_) {}
     }
     return state.usersList;
   }
@@ -522,29 +460,28 @@
     if (!session) {
       currentUserId = null;
       state.user = null;
-      state.profile = null;
+      state.profile = { name: 'Visitante', role: 'guest', approved: true };
       state.allProfiles = [];
       state.usersList = [];
       state.pendingUsers = [];
       state.usersLoaded = false;
-      state.posts = [];
       state.pendingPosts = [];
-      state.notices = [];
-      state.noticesExpanded = false;
-      state.covers = {};
-      state.loaded = false;
       state.pendingLoaded = false;
-      state.noticesLoaded = false;
-      state.filters.q = '';
-      const gq = $('#global-q');
-      if (gq) gq.value = '';
+
+      const userNameEl = $('#user-name');
+      if (userNameEl) userNameEl.textContent = 'Visitante';
+      const adminBadge = $('#admin-badge');
+      if (adminBadge) adminBadge.hidden = true;
       updateAdminNav();
-      closeMenu();
-      showScreen('auth');
+      showScreen('app');
+      if (!location.hash || location.hash === '#') {
+        history.replaceState(null, '', '#/home');
+      }
+      route();
       return;
     }
 
-    if (currentUserId === session.user.id && state.user && state.profile?.approved) {
+    if (currentUserId === session.user.id && state.user) {
       state.user = session.user;
       return;
     }
@@ -552,16 +489,14 @@
     currentUserId = session.user.id;
     state.user = session.user;
     state.profile = await loadProfile(session.user);
-
-    if (!state.profile || !state.profile.approved) {
-      const pendingNameEl = $('#pending-user-name');
-      if (pendingNameEl) pendingNameEl.textContent = state.profile?.name || session.user.email;
-      showScreen('pending');
-      return;
+    if (!state.profile) {
+      state.profile = { name: session.user.email, role: 'user', approved: true };
+    } else if (state.profile.approved === false) {
+      state.profile.approved = true;
     }
 
     const userNameEl = $('#user-name');
-    if (userNameEl) userNameEl.textContent = state.profile.name;
+    if (userNameEl) userNameEl.textContent = state.profile.name || session.user.email;
     const adminBadge = $('#admin-badge');
     if (adminBadge) adminBadge.hidden = !isAdmin();
     updateAdminNav();
@@ -586,6 +521,13 @@
       console.error('Erro na sessão:', err);
     });
   });
+
+  // Garante abertura imediata mesmo se onAuthStateChange demorar
+  setTimeout(() => {
+    if (screens.splash && !screens.splash.hidden) {
+      sb.auth.getSession().then(({ data }) => handleSession(data?.session || null));
+    }
+  }, 600);
 
   // ---------- Pasta Administrativa: Diretório de Integrantes ----------
   function renderMembersStats() {
@@ -800,7 +742,7 @@
     }
     updateAdminNav();
     renderPendingUsers();
-    toast('Aluno aprovado! Agora ele já pode entrar no site.', 'success');
+    toast('Aluno aprovado!', 'success');
   }
 
   async function rejectUser(userId, btn) {
@@ -1247,7 +1189,7 @@
   }
 
   function route() {
-    if (!state.user || !state.profile?.approved || !view) return;
+    if (!view) return;
     const r = currentRoute();
     const rawR = location.hash.replace(/^#\/?/, '').split('?')[0];
     if ((rawR === 'moderacao' || rawR === 'integrantes') && !isAdmin()) {
@@ -1300,12 +1242,8 @@
   }
 
   // ---------- Atualizações automáticas ----------
-  setInterval(() => {
-    if (screens.pending && !screens.pending.hidden && !document.hidden) checkApproval(true);
-  }, 30000);
-
   setInterval(async () => {
-    if (!state.user || !isAdmin() || document.hidden || !view) return;
+    if (!isAdmin() || document.hidden || !view) return;
     await Promise.all([loadPendingPosts(), loadAllUsers(true)]);
     updateAdminNav();
     if (view.dataset.route === 'moderacao') {
@@ -1325,7 +1263,9 @@
     const titleEl = $('#list-title');
     const subEl = $('#list-sub');
     if (eyebrowEl) {
-      eyebrowEl.textContent = r === 'home' && firstName ? `Campus III · Letras · Olá, ${firstName}` : page.eyebrow;
+      eyebrowEl.textContent = r === 'home' && firstName && firstName !== 'Visitante'
+        ? `Campus III · Letras · Olá, ${firstName}`
+        : page.eyebrow;
     }
     if (titleEl) titleEl.textContent = page.title;
     if (subEl) subEl.textContent = page.sub;
@@ -1608,17 +1548,26 @@
       if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos diretamente no Blog letras campus III.';
       if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Publicar agora';
     } else {
-      if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos. Após aprovação de um administrador, ficará visível conforme a privacidade escolhida.';
+      if (uploadLead) uploadLead.textContent = 'Envie um arquivo, um link, ou ambos. Após aprovação da administração, o material ficará visível no site.';
       if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
     }
 
+    // Em modo público sem login, oculta opções de privado para evitar confusão
     const privBox = $('#private-users-box');
     const usersListEl = $('#up-users-list');
     const userSearchEl = $('#up-user-search');
+    const visGroup = $('.visibility-group', form);
+    if (!state.user && visGroup) {
+      const privRadio = $('input[name="visibility"][value="private"]', form);
+      const pubRadio = $('input[name="visibility"][value="public"]', form);
+      if (pubRadio) pubRadio.checked = true;
+      if (privRadio) privRadio.closest('.vis-option').hidden = true;
+      if (privBox) privBox.hidden = true;
+    }
 
     $$('input[name="visibility"]', form).forEach((radio) => {
       radio.addEventListener('change', async () => {
-        const isPriv = radio.value === 'private' && radio.checked;
+        const isPriv = radio.value === 'private' && radio.checked && Boolean(state.user);
         if (privBox) privBox.hidden = !isPriv;
         if (isPriv && usersListEl) {
           usersListEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando lista de alunos…</p>';
@@ -1628,7 +1577,7 @@
       });
     });
 
-    if (userSearchEl) {
+    if (userSearchEl && state.user) {
       userSearchEl.addEventListener('input', () => {
         renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
       });
@@ -1701,7 +1650,7 @@
     };
     if (coverInput) {
       coverInput.addEventListener('change', () => {
-        const f = coverInput.files && fileInput.files[0];
+        const f = coverInput.files && coverInput.files[0];
         if (!f) return clearCover();
         if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
         coverObjectUrl = URL.createObjectURL(f);
@@ -1728,7 +1677,7 @@
     if (errBox) errBox.hidden = true;
 
     const category = form.elements.category.value;
-    const visibility = form.elements.visibility.value === 'private' ? 'private' : 'public';
+    const visibility = state.user && form.elements.visibility.value === 'private' ? 'private' : 'public';
     const title = form.elements.title.value.trim();
     const description = form.elements.description.value.trim();
     const rawLink = form.elements.link.value.trim();
@@ -1752,9 +1701,10 @@
     const btn = $('button[type="submit"]', form);
     setBusy(btn, true, 'Enviando…');
 
+    const folderPrefix = state.user ? `${state.user.id}/` : 'public/';
     const uploaded = [];
     const upload = async (f, prefix) => {
-      const path = `${state.user.id}/${prefix}${Date.now()}-${safeFileName(f.name)}`;
+      const path = `${folderPrefix}${prefix}${Date.now()}-${safeFileName(f.name)}`;
       const { error } = await sb.storage.from(BUCKET).upload(path, f, { cacheControl: '3600', upsert: false });
       if (error) throw new Error(`Storage: ${formatSupabaseError(error)}`);
       uploaded.push(path);
@@ -1765,9 +1715,9 @@
       const filePath = file ? await upload(file, '') : null;
       const coverPath = cover ? await upload(cover, 'capa-') : null;
 
-      const { data: inserted, error } = await sb.from('posts').insert({
-        user_id: state.user.id,
-        author_name: state.profile?.name || 'Aluno',
+      const payload = {
+        user_id: state.user ? state.user.id : null,
+        author_name: state.user ? (state.profile?.name || 'Colaborador') : 'Visitante',
         title,
         description,
         category,
@@ -1777,13 +1727,15 @@
         file_name: file ? file.name : null,
         file_size: file ? file.size : null,
         cover_path: coverPath,
-      }).select('id').single();
+      };
+      if (!isAdmin()) payload.status = 'pending';
 
+      const { data: inserted, error } = await sb.from('posts').insert(payload).select('id').single();
       if (error || !inserted) {
         throw new Error(`Banco de dados: ${formatSupabaseError(error)}`);
       }
 
-      if (visibility === 'private' && uploadSelectedUsers.size > 0) {
+      if (state.user && visibility === 'private' && uploadSelectedUsers.size > 0) {
         const accessRows = Array.from(uploadSelectedUsers).map((uid) => ({
           post_id: inserted.id,
           user_id: uid,
@@ -1791,7 +1743,7 @@
         const { error: accErr } = await sb.from('post_access').insert(accessRows);
         if (accErr) {
           console.error('Erro ao salvar permissões iniciais:', accErr);
-          toast('Material enviado, mas não foi possível salvar os colegas liberados. Use o botão de acesso no card.', 'error');
+          toast('Material enviado, mas não foi possível salvar os colegas liberados.', 'error');
         }
       }
     } catch (err) {
