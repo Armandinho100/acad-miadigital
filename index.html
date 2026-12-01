@@ -1,1772 +1,545 @@
-// =====================================================
-//  BLOG LETRAS CAMPUS III — lógica do site
-//  Modo público temporário (sem login obrigatório),
-//  mural de avisos, listagem, moderação, envio e TCC.
-// =====================================================
-(() => {
-  'use strict';
-
-  const CFG = window.APP_CONFIG || {};
-  const SITE = CFG.SITE_NAME || 'Blog letras campus III';
-  const BUCKET = 'materiais';
-  const MB = 1024 * 1024;
-  const MAX_FILE = 25 * MB;
-  const MAX_COVER = 5 * MB;
-  const FILE_EXT = ['pdf', 'zip', 'rar', '7z', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt',
-    'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'mp3'];
-  const COVER_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
-
-  // ---------- Utilidades ----------
-  const $ = (sel, root = document) => (root ? root.querySelector(sel) : null);
-  const $$ = (sel, root = document) => (root ? Array.from(root.querySelectorAll(sel)) : []);
-
-  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
-
-  function safeUrl(u) {
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07080c">
+  <title>Blog letras campus III</title>
+  <script>
     try {
-      const raw = String(u || '').trim();
-      if (!raw) return null;
-      const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-      const x = new URL(withProto);
-      return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  const getExt = (name) => {
-    const cleanName = String(name || '');
-    return cleanName.includes('.') ? cleanName.split('.').pop().toLowerCase() : '';
-  };
-
-  function safeFileName(name) {
-    const raw = String(name || 'arquivo');
-    const dot = raw.lastIndexOf('.');
-    const base = dot > 0 ? raw.slice(0, dot) : raw;
-    const ext = dot > 0 ? raw.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
-    const clean = base
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9_-]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 60) || 'arquivo';
-    return ext ? `${clean}.${ext}` : clean;
-  }
-
-  function fmtSize(bytes) {
-    if (bytes === null || bytes === undefined || Number.isNaN(Number(bytes))) return '';
-    const n = Number(bytes);
-    if (n < 1024) return `${n} B`;
-    if (n < MB) return `${(n / 1024).toFixed(0)} KB`;
-    return `${(n / MB).toFixed(1).replace('.', ',')} MB`;
-  }
-
-  function parseDateSafe(iso) {
-    if (!iso) return null;
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  function fmtDate(iso) {
-    const d = parseDateSafe(iso);
-    return d ? d.toLocaleDateString('pt-BR') : '—';
-  }
-
-  function fmtDateTime(iso) {
-    const d = parseDateSafe(iso);
-    if (!d) return '—';
-    const date = d.toLocaleDateString('pt-BR');
-    const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    return `${date} às ${time}`;
-  }
-
-  function formatPhone(raw) {
-    const digits = String(raw || '').replace(/\D/g, '');
-    if (!digits) return '';
-    if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-    if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-    return String(raw).trim();
-  }
-
-  function whatsappUrl(raw) {
-    let digits = String(raw || '').replace(/\D/g, '');
-    if (digits.length < 10) return null;
-    if (!digits.startsWith('55') && (digits.length === 10 || digits.length === 11)) {
-      digits = `55${digits}`;
-    }
-    return `https://wa.me/${digits}`;
-  }
-
-  function initials(name) {
-    const parts = String(name || 'A').trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return 'A';
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }
-
-  function formatSupabaseError(err) {
-    if (!err) return 'Erro desconhecido.';
-    if (typeof err === 'string') return err;
-    const parts = [err.message, err.details, err.hint, err.error_description].filter(Boolean);
-    if (parts.length) return parts.join(' — ');
-    try { return JSON.stringify(err); } catch (_) { return 'Erro ao comunicar com o servidor.'; }
-  }
-
-  let toastTimer;
-  function toast(msg, type = 'info') {
-    const t = $('#toast');
-    if (!t) return;
-    t.textContent = msg;
-    t.className = `toast show ${type}`;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
-  }
-
-  async function copyToClipboard(text) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
+      const t = localStorage.getItem('blc3-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
     } catch (_) {}
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try {
-      ok = document.execCommand('copy');
-    } catch (_) {
-      ok = false;
-    }
-    document.body.removeChild(ta);
-    return ok;
-  }
+  </script>
+  <link rel="icon" type="image/jpeg" href="academia_digital.jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <noscript>
+    <p style="padding:2rem;text-align:center">Este site precisa de JavaScript ativado.</p>
+  </noscript>
 
-  // ---------- Ícones e categorias ----------
-  const ICON_PATHS = {
-    jogos: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".7"/><circle cx="18" cy="13.5" r=".7"/>',
-    estagio: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M2 13h20"/>',
-    enade: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-    extensao: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-    pesquisa: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6M8 11h6"/>',
-    eventos: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/>',
-    publicacoes: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
-    tcc: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/>',
-    download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 20h14"/>',
-    external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
-    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-    x: '<path d="M18 6 6 18M6 6l12 12"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-    mail: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
-    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
-  };
-  const icon = (name) =>
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+  <div id="splash" class="splash" aria-label="Carregando">
+    <div class="spinner"></div>
+  </div>
 
-  const CATS = {
-    pesquisa: { label: 'Pesquisa', action: 'Abrir' },
-    extensao: { label: 'Extensão', action: 'Acessar' },
-    estagio: { label: 'Estágio', action: 'Abrir' },
-    tcc: { label: 'TCC', action: 'Abrir TCC' },
-    enade: { label: 'Enade', action: 'Acessar' },
-    eventos: { label: 'Eventos', action: 'Acessar' },
-    publicacoes: { label: 'Publicações', action: 'Ler' },
-    jogos: { label: 'Jogos', action: 'Jogar' },
-  };
+  <!-- Aviso caso config.js ainda não tenha sido preenchido -->
+  <section id="setup-warning" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <span class="brand-kicker">Campus III · Letras</span>
+        <h1 data-site-name>Blog letras campus III</h1>
+      </div>
+      <h2>Configuração pendente</h2>
+      <p class="lead" style="margin-top:.6rem">
+        Abra o arquivo <code>config.js</code> e cole o <strong>Project URL</strong> e a chave
+        <strong>anon public</strong> do seu projeto no Supabase.
+      </p>
+      <p class="hint" style="margin-top:1rem">
+        O passo a passo completo está no arquivo <code>README.md</code>.
+      </p>
+    </div>
+  </section>
 
-  const PAGES = {
-    home: { eyebrow: 'Campus III · Letras', title: 'Tudo em um só lugar', sub: 'Avisos e materiais compartilhados pelo Blog de Letras Campus III.' },
-    pesquisa: { eyebrow: 'Categoria', title: 'Pesquisa', sub: 'Artigos, iniciação científica, grupos de estudo e levantamentos bibliográficos.' },
-    extensao: { eyebrow: 'Categoria', title: 'Extensão', sub: 'Projetos de extensão, oficinas e ações comunitárias do curso.' },
-    estagio: { eyebrow: 'Categoria', title: 'Estágio', sub: 'Relatórios, fichas, orientações e materiais de estágio supervisionado.' },
-    tcc: { eyebrow: 'Trabalho de Conclusão de Curso', title: 'TCC', sub: 'Anteprojetos, monografias, apresentações, códigos e referências de TCC.' },
-    enade: { eyebrow: 'Categoria', title: 'Enade', sub: 'Provas anteriores, simulados, resumos e guias de preparação para o Enade.' },
-    eventos: { eyebrow: 'Categoria', title: 'Eventos', sub: 'Semanas acadêmicas, congressos, palestras, programações e inscrições.' },
-    publicacoes: { eyebrow: 'Categoria', title: 'Publicações', sub: 'Artigos, livros, capítulos, revistas, anais e produções da comunidade de Letras.' },
-    jogos: { eyebrow: 'Categoria', title: 'Jogos', sub: 'Jogos criados pelos alunos. Jogue online ou baixe.' },
-  };
-  const ROUTES = ['home', ...Object.keys(CATS), 'integrantes', 'moderacao', 'enviar', 'sobre'];
-  const LIST_ROUTES = ['home', ...Object.keys(CATS)];
+  <!-- Tela de conta aguardando aprovação de um administrador -->
+  <section id="pending-view" class="auth" hidden>
+    <div class="auth-card" style="text-align:center">
+      <div class="auth-brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <span class="brand-kicker">Campus III · Letras</span>
+        <h1 data-site-name>Blog letras campus III</h1>
+      </div>
+      <h2>Cadastro em análise</h2>
+      <p class="lead" style="margin-top:.75rem">
+        Olá, <strong id="pending-user-name">aluno</strong>! Sua solicitação de acesso foi recebida.
+      </p>
+      <p class="hint" style="margin-top:.75rem;line-height:1.6">
+        Um administrador precisa aprovar sua entrada antes que você possa visualizar, baixar ou enviar materiais no site.
+        Esta tela verifica a aprovação automaticamente.
+      </p>
+      <div class="form-actions" style="justify-content:center;margin-top:1.5rem">
+        <button type="button" id="pending-refresh-btn" class="btn btn-primary">Verificar aprovação</button>
+        <button type="button" id="pending-logout-btn" class="btn">Sair</button>
+      </div>
+    </div>
+  </section>
 
-  // ---------- Estado ----------
-  const state = {
-    user: null,
-    profile: null,
-    allProfiles: [],
-    usersList: [],
-    pendingUsers: [],
-    usersLoaded: false,
-    posts: [],
-    pendingPosts: [],
-    notices: [],
-    noticesExpanded: false,
-    covers: {},
-    loaded: false,
-    pendingLoaded: false,
-    noticesLoaded: false,
-    filters: { q: '', sort: 'recent', cat: 'all' },
-    memberFilters: { q: '', sort: 'az', tab: 'all' },
-  };
+  <!-- Tela de login / cadastro -->
+  <section id="auth-view" class="auth" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <span class="brand-kicker">Campus III · Letras</span>
+        <h1 data-site-name>Blog letras campus III</h1>
+        <p class="hint">Espaço acadêmico da turma. Entre ou solicite acesso.</p>
+      </div>
 
-  const isAdmin = () => Boolean(state.profile && state.profile.role === 'admin' && state.profile.approved);
-  const canDelete = () => isAdmin();
-  const canManageAccess = (p) => Boolean(p && p.visibility === 'private' && state.user && (isAdmin() || p.user_id === state.user.id));
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="register">Solicitar acesso</button>
+      </div>
 
-  // ---------- Telas ----------
-  const screens = {
-    splash: $('#splash'),
-    auth: $('#auth-view'),
-    pending: $('#pending-view'),
-    app: $('#app'),
-  };
-  function showScreen(name) {
-    Object.entries(screens).forEach(([key, el]) => {
-      if (el) el.hidden = key !== name;
-    });
-  }
+      <form id="form-login" novalidate>
+        <label class="field">
+          <span>E-mail</span>
+          <input name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+        </label>
+        <label class="field">
+          <span>Senha</span>
+          <input name="password" type="password" autocomplete="current-password" required placeholder="••••••••">
+        </label>
+        <label class="check">
+          <input type="checkbox" class="toggle-pass">
+          <span>Mostrar senha</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
 
-  document.title = SITE;
-  $$('[data-site-name]').forEach((n) => { n.textContent = SITE; });
-  const yearEl = $('#year');
-  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+      <form id="form-register" hidden novalidate>
+        <label class="field">
+          <span>Seu nome completo</span>
+          <input name="name" type="text" autocomplete="name" required maxlength="60" placeholder="Como seu nome aparece nas postagens">
+        </label>
+        <label class="field">
+          <span>E-mail</span>
+          <input name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+        </label>
+        <label class="field">
+          <span>Celular / WhatsApp <small>(com DDD)</small></span>
+          <input name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="(98) 99999-9999">
+        </label>
+        <label class="field">
+          <span>Senha <small>(mínimo 8 caracteres)</small></span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="••••••••">
+        </label>
+        <label class="check">
+          <input type="checkbox" class="toggle-pass">
+          <span>Mostrar senha</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Solicitar cadastro</button>
+      </form>
+    </div>
+  </section>
 
-  // ---------- Botões flutuantes (FAB) e barra de progresso ----------
-  const fabTop = $('#fab-top');
-  const fabUpload = $('#fab-upload');
-  const scrollBar = $('#scroll-progress');
+  <!-- Aplicação (visível apenas para usuários aprovados) -->
+  <div id="app" hidden>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
-  function syncFabState(routeName) {
-    if (fabUpload) fabUpload.classList.toggle('is-current', routeName === 'enviar');
-  }
+    <header class="topbar">
+      <a href="#/home" class="brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <span class="brand-text">
+          <span class="brand-sub">Campus III · Letras</span>
+          <span class="brand-title" data-site-name>Blog letras campus III</span>
+        </span>
+      </a>
 
-  function syncScrollUi() {
-    const y = window.scrollY;
-    if (fabTop) fabTop.classList.toggle('visible', y > 260);
-    if (scrollBar) {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const pct = max > 0 ? Math.min(100, Math.max(0, (y / max) * 100)) : 0;
-      scrollBar.style.width = `${pct}%`;
-    }
-  }
+        <!-- Busca global (filtra os materiais da página atual) -->
+        <div class="nav-search" role="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+          </svg>
+          <input id="global-q" type="search" placeholder="Buscar materiais…" autocomplete="off" aria-label="Buscar materiais por título, descrição ou autor">
+        </div>
 
-  if (fabTop) {
-    fabTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  }
-  window.addEventListener('scroll', syncScrollUi, { passive: true });
-  window.addEventListener('resize', syncScrollUi, { passive: true });
+      <div class="top-actions">
+        <div class="user-chip" id="user-chip">
+          <span id="user-name"></span>
+          <span id="admin-badge" class="badge-admin" hidden>Admin</span>
+        </div>
 
-  // ---------- Verificação da configuração ----------
-  const configured = Boolean(
-    CFG.SUPABASE_URL
-    && CFG.SUPABASE_KEY
-    && !String(CFG.SUPABASE_URL).startsWith('COLE_')
-    && !String(CFG.SUPABASE_KEY).startsWith('COLE_')
-  );
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Alternar tema" title="Alternar tema claro/escuro">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
+        </button>
 
-  if (!configured || !window.supabase) {
-    showScreen(null);
-    const setupWarn = $('#setup-warning');
-    if (setupWarn) setupWarn.hidden = false;
-    if (!window.supabase) {
-      const lead = $('#setup-warning .lead');
-      if (lead) lead.textContent = 'Não foi possível carregar a biblioteca do Supabase. Verifique sua conexão e recarregue a página.';
-    }
-    return;
-  }
+        <button type="button" class="icon-btn" id="logout-btn" aria-label="Sair" title="Sair da conta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <path d="M16 17l5-5-5-5"/>
+            <path d="M21 12H9"/>
+          </svg>
+        </button>
 
-  const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+        <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+        </button>
+      </div>
+      <nav id="nav" class="nav" aria-label="Principal">
+        <a href="#/home" data-route="home">Home</a>
+        <a href="#/pesquisa" data-route="pesquisa">Pesquisa</a>
+        <a href="#/extensao" data-route="extensao">Extensão</a>
+        <a href="#/estagio" data-route="estagio">Estágio</a>
+        <a href="#/tcc" data-route="tcc">TCC</a>
+        <a href="#/enade" data-route="enade">Enade</a>
+        <a href="#/eventos" data-route="eventos">Eventos</a>
+        <a href="#/publicacoes" data-route="publicacoes">Publicações</a>
+        <a href="#/jogos" data-route="jogos">Jogos</a>
+        <a href="#/sobre" data-route="sobre">Sobre</a>
+        <a href="#/integrantes" data-route="integrantes" id="nav-members" class="nav-members" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          Integrantes
+        </a>
+        <a href="#/moderacao" data-route="moderacao" id="nav-mod" class="nav-mod" hidden>
+          Moderação <span id="mod-badge" class="badge-count" hidden>0</span>
+        </a>
+      </nav>
+    </header>
 
-  // ---------- Tema ----------
-  const themeBtn = $('#theme-btn');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const html = document.documentElement;
-      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      html.setAttribute('data-theme', next);
-      try { localStorage.setItem('blc3-theme', next); } catch (_) {}
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next === 'dark' ? '#07080c' : '#f3f5f9');
-    });
-  }
+    <main id="view" class="container" tabindex="-1"></main>
 
-  // ---------- Menu mobile ----------
-  const nav = $('#nav');
-  const menuBtn = $('#menu-btn');
-  function closeMenu() {
-    if (nav) nav.classList.remove('open');
-    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
-  }
-  if (menuBtn && nav) {
-    menuBtn.addEventListener('click', () => {
-      const open = nav.classList.toggle('open');
-      menuBtn.setAttribute('aria-expanded', String(open));
-    });
-  }
+    <!-- Botões flutuantes (FAB) -->
+    <div class="fab-stack" aria-label="Ações rápidas">
+      <button type="button" id="fab-top" class="fab-btn fab-secondary" aria-label="Voltar ao topo" title="Voltar ao topo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m18 15-6-6-6 6"/>
+        </svg>
+      </button>
+      <a href="#/enviar" id="fab-upload" class="fab-btn fab-primary" aria-label="Enviar material" title="Enviar material">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        <span class="fab-label">Enviar</span>
+      </a>
+    </div>
 
-  // ---------- Login / cadastro (mantido apenas para admins que queiram entrar) ----------
-  $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
-    const which = tab.dataset.tab;
-    $$('.tab').forEach((t) => {
-      const on = t === tab;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', String(on));
-    });
-    const fLogin = $('#form-login');
-    const fReg = $('#form-register');
-    if (fLogin) fLogin.hidden = which !== 'login';
-    if (fReg) fReg.hidden = which !== 'register';
-  }));
+    <footer class="footer">
+      <p>© <span id="year"></span> <span data-site-name>Blog letras campus III</span> · Letras · Campus III</p>
+    </footer>
+  </div>
 
-  $$('.toggle-pass').forEach((cb) => cb.addEventListener('change', () => {
-    const input = $('input[name="password"]', cb.closest('form'));
-    if (input) input.type = cb.checked ? 'text' : 'password';
-  }));
+  <!-- Modal para gerenciar acesso de materiais privados -->
+  <dialog id="access-modal" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="access-modal-title">Gerenciar acesso</h3>
+        <button type="button" class="icon-btn" id="close-access-modal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <p class="hint" style="margin-bottom:.85rem">Selecione quais alunos podem visualizar e baixar este material.</p>
+      <div class="field" style="margin-bottom:.75rem">
+        <input id="access-search" type="search" placeholder="Filtrar aluno por nome…">
+      </div>
+      <div id="access-users-list" class="users-checklist"></div>
+      <div class="form-actions" style="margin-top:1rem">
+        <button type="button" class="btn" id="cancel-access-btn">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="save-access-btn">Salvar permissões</button>
+      </div>
+    </div>
+  </dialog>
 
-  function setError(form, msg) {
-    const p = $('.form-error', form);
-    if (!p) return;
-    p.textContent = msg || '';
-    p.hidden = !msg;
-  }
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  function setBusy(btn, on, label) {
-    if (!btn) return;
-    if (on) {
-      btn.dataset.label = btn.textContent;
-      btn.textContent = label;
-    } else if (btn.dataset.label) {
-      btn.textContent = btn.dataset.label;
-    }
-    btn.disabled = on;
-  }
+  <!-- Modelos das páginas -->
+  <template id="tpl-list">
+    <section class="page">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow" id="list-eyebrow"></p>
+          <h2 id="list-title"></h2>
+          <p class="lead" id="list-sub"></p>
+        </div>
+      </header>
 
-  function authMessage(error) {
-    const m = ((error && error.message) || '').toLowerCase();
-    if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
-    if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
-    if (m.includes('valid email') || m.includes('invalid email')) return 'Digite um e-mail válido.';
-    return 'Não foi possível concluir. Tente novamente.';
-  }
-
-  const loginForm = $('#form-login');
-  if (loginForm) {
-    loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = e.currentTarget;
-      setError(f, '');
-      const email = f.elements.email.value.trim();
-      const password = f.elements.password.value;
-      if (!email || !password) return setError(f, 'Preencha o e-mail e a senha.');
-      const btn = $('button[type="submit"]', f);
-      setBusy(btn, true, 'Entrando…');
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      setBusy(btn, false);
-      if (error) setError(f, authMessage(error));
-    });
-  }
-
-  const logoutBtn = $('#logout-btn');
-  if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      if (state.user) {
-        await sb.auth.signOut();
-      } else {
-        showScreen('auth');
-      }
-    });
-  }
-
-  // ---------- Botões exclusivos de admin no topo ----------
-  function updateAdminNav() {
-    const navMod = $('#nav-mod');
-    const navMembers = $('#nav-members');
-    const badge = $('#mod-badge');
-    const admin = isAdmin();
-    if (navMembers) navMembers.hidden = !admin;
-    if (!navMod || !badge) return;
-    if (!admin) {
-      navMod.hidden = true;
-      badge.hidden = true;
-      return;
-    }
-    navMod.hidden = false;
-    const totalPending = state.pendingPosts.length + state.pendingUsers.length;
-    badge.textContent = String(totalPending);
-    badge.hidden = totalPending === 0;
-  }
-
-  // ---------- Sessão / Modo Público ----------
-  let currentUserId = null;
-  let sessionQueue = Promise.resolve();
-
-  async function loadProfile(user) {
-    for (let i = 0; i < 3; i += 1) {
-      const { data } = await sb.from('profiles')
-        .select('name, role, approved, email, phone')
-        .eq('id', user.id)
-        .maybeSingle();
-      if (data) return data;
-      await new Promise((r) => setTimeout(r, 400));
-    }
-    return {
-      name: (user.user_metadata && user.user_metadata.name) || user.email.split('@')[0],
-      role: 'user',
-      approved: true,
-      email: user.email,
-      phone: user.user_metadata?.phone || '',
-    };
-  }
-
-  async function loadAllUsers(force = false) {
-    if (state.usersLoaded && !force) return state.usersList;
-
-    if (isAdmin()) {
-      const { data, error } = await sb.from('profiles')
-        .select('id, name, email, phone, role, approved, created_at')
-        .order('created_at', { ascending: false })
-        .limit(500);
-      if (!error && data) {
-        state.allProfiles = data;
-        state.usersList = data.filter((u) => u.approved);
-        state.pendingUsers = data.filter((u) => !u.approved);
-        state.usersLoaded = true;
-      }
-    } else {
-      try {
-        const { data, error } = await sb.from('profiles_public')
-          .select('id, name, role, approved')
-          .order('name', { ascending: true })
-          .limit(500);
-        if (!error && data) {
-          state.usersList = data.filter((u) => u.approved);
-          state.usersLoaded = true;
-        }
-      } catch (_) {}
-    }
-    return state.usersList;
-  }
-
-  async function handleSession(session) {
-    if (!session) {
-      currentUserId = null;
-      state.user = null;
-      state.profile = { name: 'Visitante', role: 'guest', approved: true };
-      state.allProfiles = [];
-      state.usersList = [];
-      state.pendingUsers = [];
-      state.usersLoaded = false;
-      state.pendingPosts = [];
-      state.pendingLoaded = false;
-
-      const userNameEl = $('#user-name');
-      if (userNameEl) userNameEl.textContent = 'Visitante';
-      const adminBadge = $('#admin-badge');
-      if (adminBadge) adminBadge.hidden = true;
-      updateAdminNav();
-      showScreen('app');
-      if (!location.hash || location.hash === '#') {
-        history.replaceState(null, '', '#/home');
-      }
-      route();
-      return;
-    }
-
-    if (currentUserId === session.user.id && state.user) {
-      state.user = session.user;
-      return;
-    }
-
-    currentUserId = session.user.id;
-    state.user = session.user;
-    state.profile = await loadProfile(session.user);
-    if (!state.profile) {
-      state.profile = { name: session.user.email, role: 'user', approved: true };
-    } else if (state.profile.approved === false) {
-      state.profile.approved = true;
-    }
-
-    const userNameEl = $('#user-name');
-    if (userNameEl) userNameEl.textContent = state.profile.name || session.user.email;
-    const adminBadge = $('#admin-badge');
-    if (adminBadge) adminBadge.hidden = !isAdmin();
-    updateAdminNav();
-
-    if (isAdmin()) {
-      await Promise.all([
-        !state.pendingLoaded ? loadPendingPosts() : Promise.resolve(),
-        loadAllUsers(true),
-      ]);
-      updateAdminNav();
-    }
-
-    showScreen('app');
-    if (!location.hash || location.hash === '#') {
-      history.replaceState(null, '', '#/home');
-    }
-    route();
-  }
-
-  sb.auth.onAuthStateChange((_event, session) => {
-    sessionQueue = sessionQueue.then(() => handleSession(session)).catch((err) => {
-      console.error('Erro na sessão:', err);
-    });
-  });
-
-  // Garante abertura imediata mesmo se onAuthStateChange demorar
-  setTimeout(() => {
-    if (screens.splash && !screens.splash.hidden) {
-      sb.auth.getSession().then(({ data }) => handleSession(data?.session || null));
-    }
-  }, 600);
-
-  // ---------- Pasta Administrativa: Diretório de Integrantes ----------
-  function renderMembersStats() {
-    const statsEl = $('#members-stats');
-    if (!statsEl) return;
-    const total = state.allProfiles.length;
-    const admins = state.allProfiles.filter((u) => u.role === 'admin' && u.approved).length;
-    const approved = state.allProfiles.filter((u) => u.role !== 'admin' && u.approved).length;
-    const pending = state.allProfiles.filter((u) => !u.approved).length;
-
-    statsEl.innerHTML = `
-      <div class="stat-box"><strong>${total}</strong><span>Total cadastrados</span></div>
-      <div class="stat-box accent-2"><strong>${admins}</strong><span>Administradores</span></div>
-      <div class="stat-box accent-1"><strong>${approved}</strong><span>Alunos ativos</span></div>
-      <div class="stat-box"><strong>${pending}</strong><span>Aguardando aprovação</span></div>
-    `;
-  }
-
-  function filteredMembers() {
-    const { q, sort, tab } = state.memberFilters;
-    const term = q.trim().toLowerCase();
-    const list = state.allProfiles.filter((u) => {
-      if (tab === 'admin' && !(u.role === 'admin' && u.approved)) return false;
-      if (tab === 'approved' && !(u.role !== 'admin' && u.approved)) return false;
-      if (tab === 'pending' && u.approved) return false;
-      if (!term) return true;
-      return [u.name, u.email, u.phone].some((v) => String(v || '').toLowerCase().includes(term));
-    });
-
-    if (sort === 'recent') {
-      list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    } else if (sort === 'role') {
-      list.sort((a, b) => {
-        const ra = a.role === 'admin' ? 0 : 1;
-        const rb = b.role === 'admin' ? 0 : 1;
-        if (ra !== rb) return ra - rb;
-        return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
-      });
-    } else {
-      list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
-    }
-    return list;
-  }
-
-  function memberCardHtml(u) {
-    const isAdm = u.role === 'admin' && u.approved;
-    const statusClass = isAdm ? 'is-admin' : (!u.approved ? 'is-pending' : '');
-    const roleBadge = isAdm
-      ? '<span class="role-pill admin">Admin</span>'
-      : (u.approved
-        ? '<span class="role-pill approved">Aluno aprovado</span>'
-        : '<span class="role-pill pending">Pendente</span>');
-
-    const email = u.email ? String(u.email).trim() : '';
-    const phone = u.phone ? formatPhone(u.phone) : '';
-    const wa = phone ? whatsappUrl(phone) : null;
-
-    return `
-      <article class="member-card ${statusClass}">
-        <div class="member-top">
-          <div class="member-avatar" aria-hidden="true">${esc(initials(u.name))}</div>
-          <div class="member-info">
-            <h3 title="${esc(u.name || 'Integrante')}">${esc(u.name || 'Integrante')}</h3>
-            <div class="member-badges">
-              ${roleBadge}
-              <span class="hint">desde ${esc(fmtDate(u.created_at))}</span>
+      <!-- Mural de Avisos (exibido apenas na aba Home) -->
+      <section id="board-section" class="board" hidden>
+        <div class="board-head">
+          <div class="board-title-wrap">
+            <span class="board-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v4M4.9 4.9l2.8 2.8M19.1 4.9l-2.8 2.8"/>
+                <path d="M9 18h6M10 21h4"/>
+                <path d="M12 7a5 5 0 0 1 3.5 8.5c-.6.6-1 1.3-1.1 2.1H9.6c-.1-.8-.5-1.5-1.1-2.1A5 5 0 0 1 12 7z"/>
+              </svg>
+            </span>
+            <div>
+              <h3>Mural de Avisos</h3>
+              <p class="board-sub">Comunicados e recados importantes publicados pela administração.</p>
             </div>
           </div>
+          <button type="button" class="btn btn-primary btn-sm" id="new-notice-btn" hidden>+ Novo aviso</button>
         </div>
 
-        <div class="member-contacts">
-          <div class="contact-row">
-            ${icon('mail')}
-            <span title="${esc(email || 'Não informado')}">${esc(email || 'E-mail não informado')}</span>
+        <form id="notice-form" class="notice-form" hidden novalidate>
+          <h4 id="notice-form-title">Novo aviso no mural</h4>
+          <input type="hidden" name="id">
+          <label class="field">
+            <span>Título do aviso</span>
+            <input name="title" type="text" required maxlength="100" placeholder="Ex.: Entrega da atividade final ou link da reunião">
+          </label>
+          <label class="field">
+            <span>Mensagem</span>
+            <textarea name="content" rows="3" required maxlength="1500" placeholder="Escreva os detalhes do comunicado para a turma..."></textarea>
+          </label>
+          <label class="field">
+            <span>Link opcional <small>(ex.: reunião, formulário ou documento)</small></span>
+            <input name="link" type="url" placeholder="https://...">
+          </label>
+          <label class="check">
+            <input type="checkbox" name="pinned">
+            <span>Fixar este aviso no topo do mural</span>
+          </label>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm" id="cancel-notice-btn">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Salvar aviso</button>
           </div>
-          <div class="contact-row">
-            ${icon('phone')}
-            <span>${esc(phone || 'Celular não informado')}</span>
+        </form>
+
+        <div id="notices-list" class="notices-list"></div>
+        <div id="notices-more-wrap" class="notices-more-wrap" hidden>
+          <button type="button" class="btn btn-sm" id="notices-more-btn">Ver mais avisos</button>
+        </div>
+      </section>
+
+      <!-- Atalhos para as categorias (exibidos apenas na Home) -->
+      <nav id="shortcuts" class="shortcuts" aria-label="Atalhos das categorias" hidden></nav>
+
+      <!-- Contagem e ordenação (a busca fica no topo do site) -->
+      <div class="list-head">
+        <p class="count" id="count" hidden></p>
+        <select id="sort" aria-label="Ordenar por">
+          <option value="recent">Mais recentes</option>
+          <option value="old">Mais antigos</option>
+          <option value="az">A – Z</option>
+        </select>
+      </div>
+
+      <div class="grid" id="grid"></div>
+    </section>
+  </template>
+
+  <!-- Pasta / Diretório de Integrantes (apenas Admins) -->
+  <template id="tpl-members">
+    <section class="page">
+      <div class="folder-shell">
+        <div class="folder-tab" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Pasta Administrativa · Campus III</span>
+        </div>
+
+        <div class="folder-body">
+          <header class="page-head">
+            <div>
+              <p class="eyebrow">Diretório de Contatos</p>
+              <h2>Integrantes do site</h2>
+              <p class="lead">Acesso rápido aos dados de contato (celular e e-mail) de todos os alunos e administradores cadastrados.</p>
+            </div>
+          </header>
+
+          <div class="stats-row" id="members-stats"></div>
+
+          <div class="category-pills" id="members-filter-pills" role="tablist" aria-label="Filtrar integrantes">
+            <button type="button" class="pill-btn active" data-mfilter="all">Todos</button>
+            <button type="button" class="pill-btn" data-mfilter="admin">Administradores</button>
+            <button type="button" class="pill-btn" data-mfilter="approved">Alunos aprovados</button>
+            <button type="button" class="pill-btn" data-mfilter="pending">Aguardando aprovação</button>
           </div>
+
+          <div class="toolbar">
+            <div class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+              </svg>
+              <input id="members-q" type="search" placeholder="Buscar integrante por nome, e-mail ou celular…" autocomplete="off">
+            </div>
+            <select id="members-sort" aria-label="Ordenar integrantes">
+              <option value="az">Nome (A – Z)</option>
+              <option value="recent">Mais recentes</option>
+              <option value="role">Admins primeiro</option>
+            </select>
+          </div>
+
+          <p class="count" id="members-count" hidden></p>
+          <div class="members-grid" id="members-grid"></div>
         </div>
+      </div>
+    </section>
+  </template>
 
-        <div class="member-actions">
-          ${wa ? `<a class="btn btn-sm btn-whatsapp" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">${icon('external')}WhatsApp</a>` : ''}
-          ${phone ? `<button type="button" class="btn btn-sm" data-copy="${esc(phone)}" data-label="Celular">${icon('copy')}Celular</button>` : ''}
-          ${email ? `<button type="button" class="btn btn-sm" data-copy="${esc(email)}" data-label="E-mail">${icon('copy')}E-mail</button>` : ''}
+  <template id="tpl-moderation">
+    <section class="page">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Administração</p>
+          <h2>Moderação do site</h2>
+          <p class="lead">Aprove solicitações de entrada de novos alunos e revise os materiais enviados antes de irem ao ar.</p>
         </div>
-      </article>`;
-  }
+      </header>
 
-  function renderMembersGrid() {
-    const grid = $('#members-grid');
-    const count = $('#members-count');
-    if (!grid) return;
-
-    const list = filteredMembers();
-    if (count) {
-      count.hidden = list.length === 0;
-      count.textContent = list.length === 1 ? '1 integrante encontrado' : `${list.length} integrantes encontrados`;
-    }
-
-    if (list.length === 0) {
-      grid.innerHTML = `
-        <div class="empty">
-          <h3>Nenhum integrante encontrado</h3>
-          <p>Ajuste o filtro ou busque por outro nome, e-mail ou número.</p>
-        </div>`;
-      return;
-    }
-
-    grid.innerHTML = list.map(memberCardHtml).join('');
-  }
-
-  function renderMembers() {
-    if (!isAdmin()) {
-      location.hash = '#/home';
-      return;
-    }
-    state.memberFilters = { q: '', sort: 'az', tab: 'all' };
-    view.replaceChildren($('#tpl-members').content.cloneNode(true));
-
-    const pills = $('#members-filter-pills');
-    if (pills) {
-      pills.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-mfilter]');
-        if (!btn) return;
-        state.memberFilters.tab = btn.dataset.mfilter;
-        $$('#members-filter-pills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        renderMembersGrid();
-      });
-    }
-
-    const memQ = $('#members-q');
-    if (memQ) {
-      memQ.addEventListener('input', (e) => {
-        state.memberFilters.q = e.target.value;
-        renderMembersGrid();
-      });
-    }
-
-    const memSort = $('#members-sort');
-    if (memSort) {
-      memSort.addEventListener('change', (e) => {
-        state.memberFilters.sort = e.target.value;
-        renderMembersGrid();
-      });
-    }
-
-    const memGrid = $('#members-grid');
-    if (memGrid) {
-      memGrid.addEventListener('click', async (e) => {
-        const btn = e.target.closest('[data-copy]');
-        if (!btn) return;
-        const ok = await copyToClipboard(btn.dataset.copy);
-        toast(ok ? `${btn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
-      });
-      memGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
-    }
-
-    loadAllUsers(true).then(() => {
-      if (view.dataset.route === 'integrantes') {
-        renderMembersStats();
-        renderMembersGrid();
-      }
-    });
-  }
-
-  // ---------- Aprovação / recusa de alunos (apenas admins) ----------
-  function renderPendingUsers() {
-    const box = $('#pending-users-list');
-    const countEl = $('#users-mod-count');
-    if (!box) return;
-
-    const list = state.pendingUsers;
-    if (countEl) {
-      countEl.textContent = list.length === 1 ? '1 aluno aguardando' : `${list.length} alunos aguardando`;
-    }
-
-    if (list.length === 0) {
-      box.innerHTML = '<p class="hint">Nenhuma solicitação de cadastro pendente no momento.</p>';
-      return;
-    }
-
-    box.innerHTML = list.map((u) => {
-      const extra = [u.email, u.phone ? formatPhone(u.phone) : ''].filter(Boolean).join(' · ');
-      return `
-        <div class="pending-user-row">
+      <section class="panel" style="margin-bottom:2rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
           <div>
-            <strong>${esc(u.name || 'Aluno')}</strong>
-            ${extra ? `<small style="display:block;color:var(--accent)">${esc(extra)}</small>` : ''}
-            <small style="display:block;color:var(--muted)">Solicitado em ${esc(fmtDateTime(u.created_at))}</small>
+            <h3>Solicitações de acesso de alunos</h3>
+            <p class="hint">Apenas alunos aprovados podem acessar o site e publicar arquivos.</p>
           </div>
-          <div style="display:flex;gap:.45rem">
-            <button type="button" class="btn btn-primary btn-sm" data-user-action="approve" data-id="${esc(u.id)}">${icon('check')}Aprovar entrada</button>
-            <button type="button" class="btn btn-danger btn-sm" data-user-action="reject" data-id="${esc(u.id)}">${icon('x')}Recusar</button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  async function approveUser(userId, btn) {
-    if (!isAdmin()) return toast('Apenas administradores podem aprovar alunos.', 'error');
-    btn.disabled = true;
-    const { error } = await sb.from('profiles').update({ approved: true }).eq('id', userId);
-    btn.disabled = false;
-    if (error) return toast(`Não foi possível aprovar: ${formatSupabaseError(error)}`, 'error');
-
-    const approvedUser = state.pendingUsers.find((u) => u.id === userId);
-    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
-    if (approvedUser) {
-      approvedUser.approved = true;
-      state.usersList.push(approvedUser);
-    }
-    updateAdminNav();
-    renderPendingUsers();
-    toast('Aluno aprovado!', 'success');
-  }
-
-  async function rejectUser(userId, btn) {
-    if (!isAdmin()) return toast('Apenas administradores podem recusar cadastros.', 'error');
-    const target = state.pendingUsers.find((u) => u.id === userId);
-    if (!window.confirm(`Recusar e remover a solicitação de "${target?.name || 'aluno'}"?`)) return;
-    btn.disabled = true;
-    const { error } = await sb.rpc('reject_user', { target: userId });
-    btn.disabled = false;
-    if (error) return toast(`Não foi possível recusar: ${formatSupabaseError(error)}`, 'error');
-
-    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
-    state.allProfiles = state.allProfiles.filter((u) => u.id !== userId);
-    updateAdminNav();
-    renderPendingUsers();
-    toast('Solicitação recusada e conta removida.', 'success');
-  }
-
-  // ---------- Dados: Mural de Avisos ----------
-  async function loadNotices() {
-    const { data, error } = await sb.from('notices').select('*')
-      .order('pinned', { ascending: false })
-      .order('updated_at', { ascending: false })
-      .limit(50);
-    if (error) {
-      console.error(error);
-      state.notices = [];
-    } else {
-      state.notices = data || [];
-    }
-    state.noticesLoaded = true;
-  }
-
-  function sortNotices() {
-    state.notices.sort((a, b) => {
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-      return new Date(b.updated_at) - new Date(a.updated_at);
-    });
-  }
-
-  function openNoticeForm(notice = null) {
-    if (!isAdmin()) return;
-    const form = $('#notice-form');
-    if (!form) return;
-    setError(form, '');
-    form.hidden = false;
-    const titleEl = $('#notice-form-title');
-    if (titleEl) titleEl.textContent = notice ? 'Editar aviso' : 'Novo aviso no mural';
-    form.elements.id.value = notice ? notice.id : '';
-    form.elements.title.value = notice ? notice.title : '';
-    form.elements.content.value = notice ? notice.content : '';
-    form.elements.link.value = notice && notice.link_url ? notice.link_url : '';
-    form.elements.pinned.checked = Boolean(notice && notice.pinned);
-    form.elements.title.focus();
-  }
-
-  function closeNoticeForm() {
-    const form = $('#notice-form');
-    if (!form) return;
-    form.reset();
-    form.elements.id.value = '';
-    setError(form, '');
-    form.hidden = true;
-  }
-
-  function renderBoard() {
-    const section = $('#board-section');
-    const listEl = $('#notices-list');
-    const newBtn = $('#new-notice-btn');
-    const moreWrap = $('#notices-more-wrap');
-    const moreBtn = $('#notices-more-btn');
-    if (!section || !listEl) return;
-
-    const admin = isAdmin();
-    if (newBtn) newBtn.hidden = !admin;
-
-    if (!admin && state.notices.length === 0) {
-      section.hidden = true;
-      return;
-    }
-
-    section.hidden = false;
-    sortNotices();
-
-    if (state.notices.length === 0) {
-      listEl.innerHTML = '<div class="notice-empty">Nenhum aviso publicado no mural ainda. Clique em <strong>+ Novo aviso</strong> para publicar o primeiro.</div>';
-      if (moreWrap) moreWrap.hidden = true;
-      return;
-    }
-
-    const pinned = state.notices.filter((n) => n.pinned);
-    const regular = state.notices.filter((n) => !n.pinned);
-    const maxRegular = 3;
-    const visible = state.noticesExpanded
-      ? state.notices
-      : [...pinned, ...regular.slice(0, maxRegular)];
-    const hiddenCount = state.notices.length - visible.length;
-
-    if (moreWrap && moreBtn) {
-      if (regular.length > maxRegular) {
-        moreWrap.hidden = false;
-        moreBtn.textContent = state.noticesExpanded
-          ? 'Mostrar menos avisos'
-          : `Ver mais ${hiddenCount} ${hiddenCount === 1 ? 'aviso' : 'avisos'}`;
-      } else {
-        moreWrap.hidden = true;
-      }
-    }
-
-    listEl.innerHTML = visible.map((n) => {
-      const link = n.link_url ? safeUrl(n.link_url) : null;
-      return `
-        <article class="notice-item${n.pinned ? ' pinned' : ''}">
-          <div class="notice-top">
-            <div class="notice-title-row">
-              ${n.pinned ? '<span class="pin-tag">Fixado</span>' : ''}
-              <h4>${esc(n.title)}</h4>
-            </div>
-            ${link ? `<a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}Abrir link</a>` : ''}
-          </div>
-          <p class="notice-body">${esc(n.content)}</p>
-          <div class="notice-foot">
-            <div class="notice-meta">
-              <span>por ${esc(n.author_name || 'Admin')}</span>
-              <span class="notice-updated">${icon('clock')}Atualizado em ${esc(fmtDateTime(n.updated_at))}</span>
-            </div>
-            ${admin ? `
-              <div class="notice-actions">
-                <button type="button" class="btn btn-sm" data-notice-action="edit" data-id="${esc(n.id)}">${icon('edit')}Editar</button>
-                <button type="button" class="btn btn-sm btn-danger" data-notice-action="delete" data-id="${esc(n.id)}" aria-label="Excluir aviso ${esc(n.title)}" title="Excluir aviso">${icon('x')}Excluir</button>
-              </div>` : ''}
-          </div>
-        </article>`;
-    }).join('');
-  }
-
-  async function saveNotice(e) {
-    e.preventDefault();
-    if (!isAdmin()) return toast('Apenas os administradores podem mexer no mural.', 'error');
-    const form = e.currentTarget;
-    setError(form, '');
-
-    const id = form.elements.id.value.trim();
-    const title = form.elements.title.value.trim();
-    const content = form.elements.content.value.trim();
-    const rawLink = form.elements.link.value.trim();
-    const pinned = form.elements.pinned.checked;
-
-    if (title.length < 2) return setError(form, 'Digite um título para o aviso.');
-    if (content.length < 2) return setError(form, 'Escreva a mensagem do aviso.');
-    const link = rawLink ? safeUrl(rawLink) : null;
-    if (rawLink && !link) return setError(form, 'Digite um link válido começando com http:// ou https://.');
-
-    const btn = $('button[type="submit"]', form);
-    setBusy(btn, true, 'Salvando…');
-
-    if (id) {
-      const { data, error } = await sb.from('notices')
-        .update({ title, content, link_url: link, pinned })
-        .eq('id', id)
-        .select('*')
-        .maybeSingle();
-      setBusy(btn, false);
-      if (error || !data) return setError(form, 'Não foi possível atualizar o aviso.');
-      state.notices = state.notices.map((x) => (x.id === id ? data : x));
-      closeNoticeForm();
-      renderBoard();
-      toast('Aviso atualizado!', 'success');
-    } else {
-      const { data, error } = await sb.from('notices')
-        .insert({
-          user_id: state.user.id,
-          author_name: state.profile?.name || 'Admin',
-          title,
-          content,
-          link_url: link,
-          pinned,
-        })
-        .select('*')
-        .maybeSingle();
-      setBusy(btn, false);
-      if (error || !data) return setError(form, 'Não foi possível publicar o aviso.');
-      state.notices.unshift(data);
-      closeNoticeForm();
-      renderBoard();
-      toast('Aviso publicado no mural!', 'success');
-    }
-  }
-
-  async function deleteNotice(id, btn) {
-    if (!isAdmin()) return toast('Apenas os administradores podem excluir avisos.', 'error');
-    const n = state.notices.find((x) => x.id === id);
-    if (!n) return;
-    if (!window.confirm(`Excluir o aviso "${n.title}"?`)) return;
-    btn.disabled = true;
-    const { data, error } = await sb.from('notices').delete().eq('id', id).select('id');
-    if (error || !data || data.length === 0) {
-      btn.disabled = false;
-      return toast('Não foi possível excluir este aviso.', 'error');
-    }
-    state.notices = state.notices.filter((x) => x.id !== id);
-    renderBoard();
-    toast('Aviso excluído.', 'success');
-  }
-
-  // ---------- Checklist de alunos (Privacidade) ----------
-  function renderUsersChecklist(container, selectedSet, excludeUserId, filterTerm = '') {
-    if (!container) return;
-    const term = filterTerm.trim().toLowerCase();
-    const candidates = state.usersList.filter((u) =>
-      u.id !== excludeUserId
-      && u.role !== 'admin'
-      && u.approved
-      && (!term || (u.name || '').toLowerCase().includes(term))
-    );
-
-    if (candidates.length === 0) {
-      container.innerHTML = '<p class="hint" style="padding:.5rem;">Nenhum aluno encontrado.</p>';
-      return;
-    }
-
-    container.innerHTML = candidates.map((u) => `
-      <label class="user-check-item">
-        <input type="checkbox" value="${esc(u.id)}" ${selectedSet.has(u.id) ? 'checked' : ''}>
-        <span>${esc(u.name || 'Aluno')}</span>
-      </label>
-    `).join('');
-  }
-
-  // ---------- Modal de gerenciamento de acesso ----------
-  const accessModal = $('#access-modal');
-  let modalPost = null;
-  let modalSelected = new Set();
-
-  function openModalElement(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.showModal === 'function') dlg.showModal();
-    else dlg.setAttribute('open', '');
-  }
-
-  function closeModalElement(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.close === 'function') dlg.close();
-    else dlg.removeAttribute('open');
-  }
-
-  async function openAccessModal(postId) {
-    const p = findPostById(postId);
-    if (!p || !canManageAccess(p)) return;
-    modalPost = p;
-    modalSelected = new Set();
-
-    const titleEl = $('#access-modal-title');
-    if (titleEl) titleEl.textContent = `Acesso: ${p.title}`;
-    const listEl = $('#access-users-list');
-    const searchEl = $('#access-search');
-    if (searchEl) searchEl.value = '';
-    if (listEl) listEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando alunos…</p>';
-    openModalElement(accessModal);
-
-    await loadAllUsers();
-    const { data, error } = await sb.from('post_access').select('user_id').eq('post_id', p.id);
-    if (!error && data) {
-      data.forEach((row) => modalSelected.add(row.user_id));
-    }
-
-    renderUsersChecklist(listEl, modalSelected, p.user_id, '');
-  }
-
-  const accessSearchEl = $('#access-search');
-  if (accessSearchEl) {
-    accessSearchEl.addEventListener('input', (e) => {
-      if (!modalPost) return;
-      renderUsersChecklist($('#access-users-list'), modalSelected, modalPost.user_id, e.target.value);
-    });
-  }
-
-  const accessUsersListEl = $('#access-users-list');
-  if (accessUsersListEl) {
-    accessUsersListEl.addEventListener('change', (e) => {
-      if (e.target.type !== 'checkbox') return;
-      if (e.target.checked) modalSelected.add(e.target.value);
-      else modalSelected.delete(e.target.value);
-    });
-  }
-
-  const closeAccessModalBtn = $('#close-access-modal');
-  if (closeAccessModalBtn) closeAccessModalBtn.addEventListener('click', () => closeModalElement(accessModal));
-
-  const cancelAccessBtn = $('#cancel-access-btn');
-  if (cancelAccessBtn) cancelAccessBtn.addEventListener('click', () => closeModalElement(accessModal));
-
-  const saveAccessBtn = $('#save-access-btn');
-  if (saveAccessBtn) {
-    saveAccessBtn.addEventListener('click', async () => {
-      if (!modalPost) return;
-      setBusy(saveAccessBtn, true, 'Salvando…');
-
-      const { error: delErr } = await sb.from('post_access').delete().eq('post_id', modalPost.id);
-      if (delErr) {
-        setBusy(saveAccessBtn, false);
-        return toast(`Não foi possível atualizar as permissões: ${formatSupabaseError(delErr)}`, 'error');
-      }
-
-      const rows = Array.from(modalSelected).map((uid) => ({ post_id: modalPost.id, user_id: uid }));
-      if (rows.length > 0) {
-        const { error: insErr } = await sb.from('post_access').insert(rows);
-        if (insErr) {
-          setBusy(saveAccessBtn, false);
-          return toast(`Erro ao salvar alunos selecionados: ${formatSupabaseError(insErr)}`, 'error');
-        }
-      }
-
-      setBusy(saveAccessBtn, false);
-      closeModalElement(accessModal);
-      toast('Permissões de acesso atualizadas!', 'success');
-    });
-  }
-
-  // ---------- Dados: Materiais ----------
-  async function attachCovers(items) {
-    const paths = items.map((p) => p.cover_path).filter(Boolean);
-    if (!paths.length) return;
-    const unique = [...new Set(paths)];
-    const { data: signed } = await sb.storage.from(BUCKET).createSignedUrls(unique, 3600);
-    (signed || []).forEach((s) => {
-      if (s.signedUrl && !s.error) state.covers[s.path] = s.signedUrl;
-    });
-  }
-
-  async function loadPosts() {
-    const { data, error } = await sb.from('posts').select('*')
-      .eq('status', 'approved')
-      .order('created_at', { ascending: false }).limit(500);
-    if (error) {
-      console.error(error);
-      toast('Não foi possível carregar os materiais.', 'error');
-      state.posts = [];
-    } else {
-      state.posts = data || [];
-    }
-
-    await attachCovers(state.posts);
-    state.loaded = true;
-  }
-
-  async function loadPendingPosts() {
-    if (!isAdmin()) {
-      state.pendingPosts = [];
-      state.pendingLoaded = true;
-      updateAdminNav();
-      return;
-    }
-    const { data, error } = await sb.from('posts').select('*')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false }).limit(500);
-    if (error) {
-      console.error(error);
-      toast('Não foi possível carregar os envios pendentes.', 'error');
-      state.pendingPosts = [];
-    } else {
-      state.pendingPosts = data || [];
-    }
-
-    await attachCovers(state.pendingPosts);
-    state.pendingLoaded = true;
-    updateAdminNav();
-  }
-
-  function findPostById(id) {
-    return state.posts.find((x) => x.id === id) || state.pendingPosts.find((x) => x.id === id);
-  }
-
-  async function downloadPost(id, btn) {
-    const p = findPostById(id);
-    if (!p || !p.file_path) return;
-    btn.disabled = true;
-    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(p.file_path, 120, { download: p.file_name || true });
-    btn.disabled = false;
-    if (error || !data) return toast('Não foi possível baixar o arquivo.', 'error');
-    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-  }
-
-  async function copyPostLink(id) {
-    const p = findPostById(id);
-    const link = p && p.link_url ? safeUrl(p.link_url) : null;
-    if (!link) return toast('Este material não possui link externo.', 'error');
-    const ok = await copyToClipboard(link);
-    toast(ok ? 'Link copiado para a área de transferência!' : 'Não foi possível copiar o link.', ok ? 'success' : 'error');
-  }
-
-  async function approvePost(id, btn) {
-    if (!isAdmin()) return toast('Apenas os administradores podem aprovar envios.', 'error');
-    const p = state.pendingPosts.find((x) => x.id === id);
-    if (!p) return;
-    btn.disabled = true;
-    const { data, error } = await sb.from('posts')
-      .update({ status: 'approved' })
-      .eq('id', id)
-      .select('*')
-      .maybeSingle();
-    btn.disabled = false;
-    if (error || !data) return toast('Não foi possível aprovar este material.', 'error');
-
-    state.pendingPosts = state.pendingPosts.filter((x) => x.id !== id);
-    if (!state.posts.some((x) => x.id === id)) state.posts.unshift(data);
-    updateAdminNav();
-    renderModerationGrid();
-    toast('Material aprovado e publicado!', 'success');
-  }
-
-  async function deletePost(id, btn, fromModeration = false) {
-    if (!canDelete()) return toast('Apenas os administradores podem excluir publicações.', 'error');
-    const p = findPostById(id);
-    if (!p) return;
-    const msg = fromModeration
-      ? `Recusar e excluir "${p.title}"? O arquivo será removido permanentemente.`
-      : `Excluir "${p.title}"? Essa ação não pode ser desfeita.`;
-    if (!window.confirm(msg)) return;
-    btn.disabled = true;
-    const { data, error } = await sb.from('posts').delete().eq('id', id).select('id');
-    if (error || !data || data.length === 0) {
-      btn.disabled = false;
-      return toast('Você não tem permissão para excluir este item.', 'error');
-    }
-    const paths = [p.file_path, p.cover_path].filter(Boolean);
-    if (paths.length) await sb.storage.from(BUCKET).remove(paths);
-    state.posts = state.posts.filter((x) => x.id !== id);
-    state.pendingPosts = state.pendingPosts.filter((x) => x.id !== id);
-    updateAdminNav();
-    if (fromModeration) renderModerationGrid();
-    else renderGrid();
-    toast(fromModeration ? 'Envio recusado e removido.' : 'Publicação excluída.', 'success');
-  }
-
-  // ---------- Roteador ----------
-  const view = $('#view');
-
-  function currentRoute() {
-    const r = location.hash.replace(/^#\/?/, '').split('?')[0];
-    if (r === 'inicio') return 'home';
-    if ((r === 'moderacao' || r === 'integrantes') && !isAdmin()) return 'home';
-    return ROUTES.includes(r) ? r : 'home';
-  }
-
-  function route() {
-    if (!view) return;
-    const r = currentRoute();
-    const rawR = location.hash.replace(/^#\/?/, '').split('?')[0];
-    if ((rawR === 'moderacao' || rawR === 'integrantes') && !isAdmin()) {
-      history.replaceState(null, '', '#/home');
-    }
-    $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
-    syncFabState(r);
-    closeMenu();
-    window.scrollTo(0, 0);
-    syncScrollUi();
-    view.dataset.route = r;
-
-    const pageTitle = r === 'integrantes'
-      ? 'Integrantes'
-      : r === 'moderacao'
-        ? 'Moderação'
-        : r === 'enviar'
-          ? 'Enviar material'
-          : r === 'sobre'
-            ? 'Sobre'
-            : r === 'home'
-              ? 'Home'
-              : PAGES[r].title;
-    document.title = `${pageTitle} · ${SITE}`;
-
-    if (r === 'integrantes') renderMembers();
-    else if (r === 'moderacao') renderModeration();
-    else if (r === 'enviar') renderUpload();
-    else if (r === 'sobre') renderAbout();
-    else renderList(r);
-  }
-  window.addEventListener('hashchange', route);
-
-  // ---------- Busca global (no topo) ----------
-  const globalQ = $('#global-q');
-  const isListRoute = () => LIST_ROUTES.includes(currentRoute());
-
-  if (globalQ) {
-    globalQ.addEventListener('input', () => {
-      state.filters.q = globalQ.value;
-      if (isListRoute() && state.loaded) renderGrid();
-    });
-
-    globalQ.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      if (!isListRoute()) location.hash = '#/home';
-      else globalQ.blur();
-    });
-  }
-
-  // ---------- Atualizações automáticas ----------
-  setInterval(async () => {
-    if (!isAdmin() || document.hidden || !view) return;
-    await Promise.all([loadPendingPosts(), loadAllUsers(true)]);
-    updateAdminNav();
-    if (view.dataset.route === 'moderacao') {
-      renderModerationGrid();
-      renderPendingUsers();
-    }
-  }, 60000);
-
-  // ---------- Página: listagem ----------
-  function renderList(r) {
-    const page = PAGES[r];
-    state.filters.cat = r === 'home' ? 'all' : r;
-
-    view.replaceChildren($('#tpl-list').content.cloneNode(true));
-    const firstName = ((state.profile && state.profile.name) || '').trim().split(/\s+/)[0];
-    const eyebrowEl = $('#list-eyebrow');
-    const titleEl = $('#list-title');
-    const subEl = $('#list-sub');
-    if (eyebrowEl) {
-      eyebrowEl.textContent = r === 'home' && firstName && firstName !== 'Visitante'
-        ? `Campus III · Letras · Olá, ${firstName}`
-        : page.eyebrow;
-    }
-    if (titleEl) titleEl.textContent = page.title;
-    if (subEl) subEl.textContent = page.sub;
-
-    const sortEl = $('#sort');
-    if (sortEl) {
-      sortEl.value = state.filters.sort;
-      sortEl.addEventListener('change', (e) => { state.filters.sort = e.target.value; renderGrid(); });
-    }
-
-    if (r === 'home') {
-      const newNoticeBtn = $('#new-notice-btn');
-      const cancelNoticeBtn = $('#cancel-notice-btn');
-      const noticeForm = $('#notice-form');
-      const moreBtn = $('#notices-more-btn');
-      const noticesList = $('#notices-list');
-      const shortcuts = $('#shortcuts');
-
-      if (newNoticeBtn) newNoticeBtn.addEventListener('click', () => openNoticeForm());
-      if (cancelNoticeBtn) cancelNoticeBtn.addEventListener('click', closeNoticeForm);
-      if (noticeForm) noticeForm.addEventListener('submit', saveNotice);
-      if (moreBtn) {
-        moreBtn.addEventListener('click', () => {
-          state.noticesExpanded = !state.noticesExpanded;
-          renderBoard();
-        });
-      }
-      if (noticesList) {
-        noticesList.addEventListener('click', (e) => {
-          const btn = e.target.closest('[data-notice-action]');
-          if (!btn) return;
-          const id = btn.dataset.id;
-          if (btn.dataset.noticeAction === 'edit') {
-            const item = state.notices.find((x) => x.id === id);
-            if (item) openNoticeForm(item);
-          } else if (btn.dataset.noticeAction === 'delete') {
-            deleteNotice(id, btn);
-          }
-        });
-      }
-
-      if (state.noticesLoaded) {
-        renderBoard();
-      } else {
-        loadNotices().then(() => { if (view.dataset.route === 'home') renderBoard(); });
-      }
-
-      if (shortcuts) {
-        shortcuts.hidden = false;
-        renderShortcuts();
-      }
-    }
-
-    const gridEl = $('#grid');
-    if (gridEl) {
-      gridEl.addEventListener('click', onGridClick);
-      if (state.loaded) {
-        renderGrid();
-      } else {
-        gridEl.innerHTML = '<div class="skeleton"></div>'.repeat(6);
-        loadPosts().then(() => { if (view.dataset.route === r) renderGrid(); });
-      }
-    }
-  }
-
-  function renderShortcuts() {
-    const box = $('#shortcuts');
-    if (!box || box.hidden) return;
-    box.innerHTML = Object.entries(CATS).map(([key, meta]) => {
-      const total = state.posts.filter((p) => p.category === key).length;
-      const info = !state.loaded ? '&nbsp;' : total === 1 ? '1 material' : `${total} materiais`;
-      return `
-        <a class="shortcut" href="#/${key}" data-cat="${key}">
-          <span class="shortcut-icon">${icon(key)}</span>
-          <span class="shortcut-text"><strong>${esc(meta.label)}</strong><small>${info}</small></span>
-        </a>`;
-    }).join('');
-  }
-
-  function filteredPosts() {
-    const { q, sort, cat } = state.filters;
-    const term = q.trim().toLowerCase();
-    const list = state.posts.filter((p) =>
-      (cat === 'all' || p.category === cat)
-      && (!term || [p.title, p.description, p.author_name].some((v) => (v || '').toLowerCase().includes(term))));
-    if (sort === 'old') list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    else if (sort === 'az') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
-    else list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    return list;
-  }
-
-  function cardHtml(p) {
-    const cat = CATS[p.category] ? p.category : 'estagio';
-    const meta = CATS[cat];
-    const cover = state.covers[p.cover_path];
-    const link = p.link_url ? safeUrl(p.link_url) : null;
-    const size = p.file_size ? fmtSize(p.file_size) : '';
-    const isPriv = p.visibility === 'private';
-    return `
-      <article class="card" data-cat="${cat}">
-        <div class="card-cover">
-          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
-          <span class="badge">${icon(cat)}${esc(meta.label)}</span>
-          ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
+          <span class="count" id="users-mod-count" style="margin:0"></span>
         </div>
-        <div class="card-body">
-          <h3>${esc(p.title)}</h3>
-          ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
-          <div class="meta">
-            <span>por ${esc(p.author_name || 'Aluno')}</span>
-            <span>${esc(fmtDate(p.created_at))}</span>
-            ${size ? `<span>${esc(size)}</span>` : ''}
+        <div id="pending-users-list" class="pending-users-list"></div>
+      </section>
+
+      <h3 style="margin-bottom:.75rem">Materiais aguardando aprovação</h3>
+      <p class="count" id="mod-count" hidden></p>
+      <div class="grid" id="mod-grid"></div>
+    </section>
+  </template>
+
+  <template id="tpl-upload">
+    <section class="page narrow">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Contribuir</p>
+          <h2>Enviar material</h2>
+          <p class="lead" id="upload-lead">Publique um arquivo, um link, ou ambos.</p>
+        </div>
+      </header>
+
+      <form id="form-upload" class="panel" novalidate>
+        <label class="field">
+          <span>Categoria</span>
+          <select id="up-category" name="category" required></select>
+        </label>
+
+        <div class="field">
+          <span>Visibilidade</span>
+          <div class="visibility-group" role="radiogroup" aria-label="Visibilidade do material">
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="public" checked>
+              <div>
+                <strong>Público</strong>
+                <small>Todos os alunos aprovados podem ver e baixar</small>
+              </div>
+            </label>
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="private">
+              <div>
+                <strong>Privado</strong>
+                <small>Apenas você, admins e alunos que você liberar</small>
+              </div>
+            </label>
           </div>
         </div>
-        <div class="card-actions">
-          ${link ? `<a class="btn btn-primary btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
-          ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
-          ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
-          ${canManageAccess(p) ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso de ${esc(p.title)}" title="Gerenciar quem tem acesso">${icon('users')}</button>` : ''}
-          ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
+
+        <div id="private-users-box" class="field private-box" hidden>
+          <span>Quem pode acessar este material privado?</span>
+          <small style="margin-bottom:.4rem">Você e os administradores já têm acesso automático.</small>
+          <input id="up-user-search" type="search" placeholder="Buscar colega por nome…" style="margin-bottom:.5rem">
+          <div id="up-users-list" class="users-checklist"></div>
         </div>
-      </article>`;
-  }
 
-  function renderGrid() {
-    const grid = $('#grid');
-    if (!grid) return;
-    renderShortcuts();
-    const list = filteredPosts();
-    const count = $('#count');
-    if (count) {
-      count.hidden = list.length === 0;
-      count.textContent = list.length === 1 ? '1 material' : `${list.length} materiais`;
-    }
+        <label class="field">
+          <span>Título</span>
+          <input name="title" type="text" required maxlength="80" placeholder="Ex.: Relatório de Estágio, Simulado Enade, Projeto de Pesquisa…">
+        </label>
 
-    if (list.length === 0) {
-      let title = 'Nada encontrado';
-      let text = 'Tente buscar com outras palavras.';
-      if (state.posts.length === 0) {
-        title = 'Ainda não há materiais aqui';
-        text = 'Seja o primeiro a compartilhar! Use o botão flutuante Enviar.';
-      } else if (!state.filters.q.trim()) {
-        title = 'Nada por aqui ainda';
-        text = 'Ainda não há materiais nesta categoria. Use o botão flutuante Enviar para publicar o primeiro.';
-      }
-      grid.innerHTML = `
-        <div class="empty">
-          <h3>${esc(title)}</h3>
-          <p>${esc(text)}</p>
-        </div>`;
-      return;
-    }
-    grid.innerHTML = list.map(cardHtml).join('');
-  }
+        <label class="field">
+          <span>Descrição <small id="desc-count">0/1000</small></span>
+          <textarea name="description" rows="4" maxlength="1000" placeholder="Explique do que se trata, como usar ou o que há no arquivo."></textarea>
+        </label>
 
-  function onGridClick(e) {
-    const btn = e.target.closest('[data-action]');
-    if (!btn) return;
-    if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
-    if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
-    if (btn.dataset.action === 'access') openAccessModal(btn.dataset.id);
-    if (btn.dataset.action === 'delete') deletePost(btn.dataset.id, btn, false);
-  }
+        <label class="field">
+          <span>Link <small>(opcional)</small></span>
+          <input name="link" type="url" placeholder="https://...">
+          <small class="hint" id="link-hint"></small>
+        </label>
 
-  // ---------- Página: moderação (apenas admins) ----------
-  function moderationCardHtml(p) {
-    const cat = CATS[p.category] ? p.category : 'estagio';
-    const meta = CATS[cat];
-    const cover = state.covers[p.cover_path];
-    const link = p.link_url ? safeUrl(p.link_url) : null;
-    const size = p.file_size ? fmtSize(p.file_size) : '';
-    const isPriv = p.visibility === 'private';
-    return `
-      <article class="card" data-cat="${cat}">
-        <div class="card-cover">
-          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
-          <span class="badge">${icon(cat)}${esc(meta.label)}</span>
-          ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
-        </div>
-        <div class="card-body">
-          <h3>${esc(p.title)}</h3>
-          ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
-          <div class="meta">
-            <span>por ${esc(p.author_name || 'Aluno')}</span>
-            <span>${esc(fmtDate(p.created_at))}</span>
-            ${size ? `<span>${esc(size)}</span>` : ''}
+        <div class="field">
+          <label for="up-file"><span>Arquivo <small>(opcional)</small></span></label>
+          <input id="up-file" name="file" type="file" class="file-input"
+                 accept=".pdf,.zip,.rar,.7z,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mp3">
+          <div id="file-preview" class="file-chip" hidden>
+            <span id="file-preview-text"></span>
+            <button type="button" class="chip-clear" id="clear-file-btn" aria-label="Remover arquivo" title="Remover arquivo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
           </div>
+          <small class="hint">Até 25 MB. Tipos aceitos: PDF, ZIP, RAR, 7Z, DOC(X), PPT(X), XLS(X), TXT, imagens, MP4, WEBM e MP3.</small>
         </div>
-        <div class="card-actions">
-          ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
-          ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
-          ${isPriv ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso" title="Ver/editar alunos liberados">${icon('users')}</button>` : ''}
-          <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
-          <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
+
+        <div class="field">
+          <label for="up-cover"><span>Imagem de capa <small>(opcional)</small></span></label>
+          <input id="up-cover" name="cover" type="file" class="file-input" accept="image/png,image/jpeg,image/webp,image/gif">
+          <div id="cover-preview-wrap" class="cover-preview-wrap" hidden>
+            <img id="cover-preview-img" src="" alt="Pré-visualização da capa">
+            <button type="button" class="btn btn-sm btn-danger" id="clear-cover-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+              Remover capa
+            </button>
+          </div>
+          <small class="hint">PNG, JPG, WEBP ou GIF, até 5 MB.</small>
         </div>
-      </article>`;
-  }
 
-  function renderModerationGrid() {
-    const grid = $('#mod-grid');
-    if (!grid) return;
-    const list = state.pendingPosts;
-    const count = $('#mod-count');
-    if (count) {
-      count.hidden = list.length === 0;
-      count.textContent = list.length === 1 ? '1 envio pendente' : `${list.length} envios pendentes`;
-    }
+        <p class="form-error" id="upload-error" role="alert" hidden></p>
 
-    if (list.length === 0) {
-      grid.innerHTML = `
-        <div class="empty">
-          <h3>Nenhum envio pendente</h3>
-          <p>Todos os envios já foram revisados.</p>
-        </div>`;
-      return;
-    }
-    grid.innerHTML = list.map(moderationCardHtml).join('');
-  }
+        <div class="form-actions">
+          <a href="#/home" class="btn">Cancelar</a>
+          <button type="submit" class="btn btn-primary" id="upload-submit-btn">Publicar</button>
+        </div>
+      </form>
+    </section>
+  </template>
 
-  function onModerationClick(e) {
-    const btn = e.target.closest('[data-action]');
-    if (!btn) return;
-    const id = btn.dataset.id;
-    if (btn.dataset.action === 'download') downloadPost(id, btn);
-    if (btn.dataset.action === 'access') openAccessModal(id);
-    if (btn.dataset.action === 'approve') approvePost(id, btn);
-    if (btn.dataset.action === 'reject') deletePost(id, btn, true);
-  }
+  <template id="tpl-about">
+    <section class="page narrow">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Campus III · Letras</p>
+          <h2>Sobre o <span data-site-name>Blog letras campus III</span></h2>
+        </div>
+      </header>
 
-  function renderModeration() {
-    if (!isAdmin()) {
-      location.hash = '#/home';
-      return;
-    }
-    view.replaceChildren($('#tpl-moderation').content.cloneNode(true));
-    const modGrid = $('#mod-grid');
-    if (modGrid) modGrid.addEventListener('click', onModerationClick);
+      <div class="panel prose">
+        <p>O <strong data-site-name>Blog letras campus III</strong> é um espaço acadêmico colaborativo para reunir pesquisa, extensão, estágio, materiais de TCC, Enade, eventos, publicações, jogos e outros arquivos compartilhados pelos estudantes.</p>
 
-    const pendingUsersEl = $('#pending-users-list');
-    if (pendingUsersEl) {
-      pendingUsersEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-user-action]');
-        if (!btn) return;
-        if (btn.dataset.userAction === 'approve') approveUser(btn.dataset.id, btn);
-        if (btn.dataset.userAction === 'reject') rejectUser(btn.dataset.id, btn);
-      });
-    }
+        <h3>Como usar</h3>
+        <ul>
+          <li>Solicite seu cadastro na tela inicial e aguarde a aprovação de um administrador.</li>
+          <li>Após aprovado, navegue pelas categorias no topo ou use a busca para encontrar qualquer material.</li>
+          <li>Use o botão flutuante <strong>Enviar</strong> no canto inferior direito para publicar um arquivo, um link externo ou ambos.</li>
+          <li>Você pode escolher se o material será <strong>Público</strong> (para toda a turma) ou <strong>Privado</strong> (apenas para você, admins e colegas selecionados).</li>
+          <li>Todos os envios passam por aprovação dos administradores antes de aparecerem no site.</li>
+        </ul>
 
-    loadAllUsers(true).then(() => {
-      if (view.dataset.route === 'moderacao') {
-        updateAdminNav();
-        renderPendingUsers();
-      }
-    });
+        <h3>Boas práticas</h3>
+        <ul>
+          <li>Escolha um título claro e descreva bem o conteúdo.</li>
+          <li>Respeite direitos autorais e publique apenas materiais que possam ser compartilhados.</li>
+          <li>Arquivos grandes (acima de 25 MB) devem ser publicados por meio de um link externo.</li>
+        </ul>
+      </div>
+    </section>
+  </template>
 
-    if (state.pendingLoaded) {
-      renderModerationGrid();
-    } else if (modGrid) {
-      modGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
-      loadPendingPosts().then(() => { if (view.dataset.route === 'moderacao') renderModerationGrid(); });
-    }
-  }
-
-  // ---------- Página: enviar ----------
-  let uploadSelectedUsers = new Set();
-
-  function renderUpload() {
-    view.replaceChildren($('#tpl-upload').content.cloneNode(true));
-    uploadSelectedUsers = new Set();
-
-    const form = $('#form-upload');
-    const select = $('#up-category');
-    if (!form || !select) return;
-
-    select.innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
-
-    const uploadLead = $('#upload-lead');
-    const uploadSubmitBtn = $('#upload-submit-btn');
-    if (isAdmin()) {
-      if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos diretamente no Blog letras campus III.';
-      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Publicar agora';
-    } else {
-      if (uploadLead) uploadLead.textContent = 'Envie um arquivo, um link, ou ambos. Após aprovação da administração, o material ficará visível no site.';
-      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
-    }
-
-    // Em modo público sem login, oculta opções de privado para evitar confusão
-    const privBox = $('#private-users-box');
-    const usersListEl = $('#up-users-list');
-    const userSearchEl = $('#up-user-search');
-    const visGroup = $('.visibility-group', form);
-    if (!state.user && visGroup) {
-      const privRadio = $('input[name="visibility"][value="private"]', form);
-      const pubRadio = $('input[name="visibility"][value="public"]', form);
-      if (pubRadio) pubRadio.checked = true;
-      if (privRadio) privRadio.closest('.vis-option').hidden = true;
-      if (privBox) privBox.hidden = true;
-    }
-
-    $$('input[name="visibility"]', form).forEach((radio) => {
-      radio.addEventListener('change', async () => {
-        const isPriv = radio.value === 'private' && radio.checked && Boolean(state.user);
-        if (privBox) privBox.hidden = !isPriv;
-        if (isPriv && usersListEl) {
-          usersListEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando lista de alunos…</p>';
-          await loadAllUsers();
-          renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl ? userSearchEl.value : '');
-        }
-      });
-    });
-
-    if (userSearchEl && state.user) {
-      userSearchEl.addEventListener('input', () => {
-        renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
-      });
-    }
-
-    if (usersListEl) {
-      usersListEl.addEventListener('change', (e) => {
-        if (e.target.type !== 'checkbox') return;
-        if (e.target.checked) uploadSelectedUsers.add(e.target.value);
-        else uploadSelectedUsers.delete(e.target.value);
-      });
-    }
-
-    const hints = {
-      eventos: 'Compartilhe programações, cartazes, links de inscrição ou registros de eventos.',
-      publicacoes: 'Envie o PDF da publicação ou cole o link da revista, do livro ou dos anais.',
-      jogos: 'Para jogos online, cole aqui o link para jogar. Se preferir, envie o .zip do jogo no campo Arquivo.',
-      estagio: 'Compartilhe fichas, modelos de relatório, planos de aula ou links de estágio.',
-      enade: 'Compartilhe provas comentadas, simulados, resumos ou links de preparação para o Enade.',
-      extensao: 'Compartilhe projetos, editais, oficinas, registros ou links de extensão.',
-      pesquisa: 'Compartilhe artigos, resumos, referências ou links de pesquisa acadêmica.',
-      tcc: 'Envie PDF/DOCX/ZIP do TCC ou cole o link do Google Docs, Overleaf, GitHub ou apresentação.',
-    };
-    const updateHint = () => {
-      const hintEl = $('#link-hint');
-      if (hintEl) hintEl.textContent = hints[select.value] || '';
-    };
-    select.addEventListener('change', updateHint);
-    updateHint();
-
-    const desc = form.elements.description;
-    if (desc) {
-      desc.addEventListener('input', () => {
-        const dc = $('#desc-count');
-        if (dc) dc.textContent = `${desc.value.length}/1000`;
-      });
-    }
-
-    const fileInput = $('#up-file');
-    const filePreview = $('#file-preview');
-    const filePreviewText = $('#file-preview-text');
-    const clearFile = () => {
-      if (fileInput) fileInput.value = '';
-      if (filePreview) filePreview.hidden = true;
-      if (filePreviewText) filePreviewText.textContent = '';
-    };
-    if (fileInput) {
-      fileInput.addEventListener('change', () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (!f) return clearFile();
-        if (filePreviewText) filePreviewText.textContent = `${f.name} · ${fmtSize(f.size)}`;
-        if (filePreview) filePreview.hidden = false;
-      });
-    }
-    const clearFileBtn = $('#clear-file-btn');
-    if (clearFileBtn) clearFileBtn.addEventListener('click', clearFile);
-
-    const coverInput = $('#up-cover');
-    const coverWrap = $('#cover-preview-wrap');
-    const coverImg = $('#cover-preview-img');
-    let coverObjectUrl = null;
-    const clearCover = () => {
-      if (coverObjectUrl) {
-        URL.revokeObjectURL(coverObjectUrl);
-        coverObjectUrl = null;
-      }
-      if (coverInput) coverInput.value = '';
-      if (coverImg) coverImg.src = '';
-      if (coverWrap) coverWrap.hidden = true;
-    };
-    if (coverInput) {
-      coverInput.addEventListener('change', () => {
-        const f = coverInput.files && coverInput.files[0];
-        if (!f) return clearCover();
-        if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
-        coverObjectUrl = URL.createObjectURL(f);
-        if (coverImg) coverImg.src = coverObjectUrl;
-        if (coverWrap) coverWrap.hidden = false;
-      });
-    }
-    const clearCoverBtn = $('#clear-cover-btn');
-    if (clearCoverBtn) clearCoverBtn.addEventListener('click', clearCover);
-
-    form.addEventListener('submit', submitUpload);
-  }
-
-  async function submitUpload(e) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const errBox = $('#upload-error');
-    const fail = (msg) => {
-      if (!errBox) return;
-      errBox.textContent = msg;
-      errBox.hidden = false;
-      errBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    };
-    if (errBox) errBox.hidden = true;
-
-    const category = form.elements.category.value;
-    const visibility = state.user && form.elements.visibility.value === 'private' ? 'private' : 'public';
-    const title = form.elements.title.value.trim();
-    const description = form.elements.description.value.trim();
-    const rawLink = form.elements.link.value.trim();
-    const file = (form.elements.file.files && form.elements.file.files[0]) || null;
-    const cover = (form.elements.cover.files && form.elements.cover.files[0]) || null;
-
-    if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
-    const link = rawLink ? safeUrl(rawLink) : null;
-    if (rawLink && !link) return fail('Digite um link válido, começando com http:// ou https://.');
-    if (!link && !file) return fail('Envie um arquivo ou informe um link.');
-
-    if (file) {
-      if (!FILE_EXT.includes(getExt(file.name))) return fail('Tipo de arquivo não permitido. Veja a lista de tipos aceitos.');
-      if (file.size > MAX_FILE) return fail('O arquivo ultrapassa os 25 MB. Para arquivos grandes, publique um link.');
-    }
-    if (cover) {
-      if (!COVER_EXT.includes(getExt(cover.name))) return fail('A capa precisa ser PNG, JPG, WEBP ou GIF.');
-      if (cover.size > MAX_COVER) return fail('A imagem de capa ultrapassa os 5 MB.');
-    }
-
-    const btn = $('button[type="submit"]', form);
-    setBusy(btn, true, 'Enviando…');
-
-    const folderPrefix = state.user ? `${state.user.id}/` : 'public/';
-    const uploaded = [];
-    const upload = async (f, prefix) => {
-      const path = `${folderPrefix}${prefix}${Date.now()}-${safeFileName(f.name)}`;
-      const { error } = await sb.storage.from(BUCKET).upload(path, f, { cacheControl: '3600', upsert: false });
-      if (error) throw new Error(`Storage: ${formatSupabaseError(error)}`);
-      uploaded.push(path);
-      return path;
-    };
-
-    try {
-      const filePath = file ? await upload(file, '') : null;
-      const coverPath = cover ? await upload(cover, 'capa-') : null;
-
-      const payload = {
-        user_id: state.user ? state.user.id : null,
-        author_name: state.user ? (state.profile?.name || 'Colaborador') : 'Visitante',
-        title,
-        description,
-        category,
-        visibility,
-        link_url: link,
-        file_path: filePath,
-        file_name: file ? file.name : null,
-        file_size: file ? file.size : null,
-        cover_path: coverPath,
-      };
-      if (!isAdmin()) payload.status = 'pending';
-
-      const { data: inserted, error } = await sb.from('posts').insert(payload).select('id').single();
-      if (error || !inserted) {
-        throw new Error(`Banco de dados: ${formatSupabaseError(error)}`);
-      }
-
-      if (state.user && visibility === 'private' && uploadSelectedUsers.size > 0) {
-        const accessRows = Array.from(uploadSelectedUsers).map((uid) => ({
-          post_id: inserted.id,
-          user_id: uid,
-        }));
-        const { error: accErr } = await sb.from('post_access').insert(accessRows);
-        if (accErr) {
-          console.error('Erro ao salvar permissões iniciais:', accErr);
-          toast('Material enviado, mas não foi possível salvar os colegas liberados.', 'error');
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded);
-      setBusy(btn, false);
-      return fail(`Não foi possível publicar (${formatSupabaseError(err)}).`);
-    }
-
-    if (isAdmin()) {
-      state.loaded = false;
-      toast('Material publicado!', 'success');
-      location.hash = `#/${category}`;
-    } else {
-      toast('Enviado para análise! Um administrador irá revisar antes de publicar.', 'success');
-      location.hash = '#/home';
-    }
-  }
-
-  // ---------- Página: sobre ----------
-  function renderAbout() {
-    if (!view) return;
-    view.replaceChildren($('#tpl-about').content.cloneNode(true));
-    $$('[data-site-name]', view).forEach((n) => { n.textContent = SITE; });
-  }
-})();
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
