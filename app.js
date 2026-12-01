@@ -20,8 +20,8 @@
   const COVER_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
   // ---------- Utilidades ----------
-  const $ = (sel, root = document) => root.querySelector(sel);
-  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const $ = (sel, root = document) => (root ? root.querySelector(sel) : null);
+  const $$ = (sel, root = document) => (root ? Array.from(root.querySelectorAll(sel)) : []);
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -29,33 +29,57 @@
 
   function safeUrl(u) {
     try {
-      const x = new URL(String(u).trim());
+      const raw = String(u || '').trim();
+      if (!raw) return null;
+      const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const x = new URL(withProto);
       return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null;
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 
-  const getExt = (name) => (name.includes('.') ? name.split('.').pop().toLowerCase() : '');
+  const getExt = (name) => {
+    const cleanName = String(name || '');
+    return cleanName.includes('.') ? cleanName.split('.').pop().toLowerCase() : '';
+  };
 
   function safeFileName(name) {
-    const dot = name.lastIndexOf('.');
-    const base = dot > 0 ? name.slice(0, dot) : name;
-    const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-    const clean = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'arquivo';
+    const raw = String(name || 'arquivo');
+    const dot = raw.lastIndexOf('.');
+    const base = dot > 0 ? raw.slice(0, dot) : raw;
+    const ext = dot > 0 ? raw.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
+    const clean = base
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'arquivo';
     return ext ? `${clean}.${ext}` : clean;
   }
 
   function fmtSize(bytes) {
-    if (!bytes && bytes !== 0) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < MB) return `${(bytes / 1024).toFixed(0)} KB`;
-    return `${(bytes / MB).toFixed(1).replace('.', ',')} MB`;
+    if (bytes === null || bytes === undefined || Number.isNaN(Number(bytes))) return '';
+    const n = Number(bytes);
+    if (n < 1024) return `${n} B`;
+    if (n < MB) return `${(n / 1024).toFixed(0)} KB`;
+    return `${(n / MB).toFixed(1).replace('.', ',')} MB`;
   }
 
-  const fmtDate = (iso) => new Date(iso).toLocaleDateString('pt-BR');
+  function parseDateSafe(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function fmtDate(iso) {
+    const d = parseDateSafe(iso);
+    return d ? d.toLocaleDateString('pt-BR') : '—';
+  }
 
   function fmtDateTime(iso) {
-    const d = new Date(iso);
+    const d = parseDateSafe(iso);
+    if (!d) return '—';
     const date = d.toLocaleDateString('pt-BR');
     const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     return `${date} às ${time}`;
@@ -80,6 +104,7 @@
 
   function initials(name) {
     const parts = String(name || 'A').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'A';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
   }
@@ -95,6 +120,7 @@
   let toastTimer;
   function toast(msg, type = 'info') {
     const t = $('#toast');
+    if (!t) return;
     t.textContent = msg;
     t.className = `toast show ${type}`;
     clearTimeout(toastTimer);
@@ -102,9 +128,13 @@
   }
 
   async function copyToClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {
+      // Fallback abaixo
     }
     const ta = document.createElement('textarea');
     ta.value = text;
@@ -113,7 +143,12 @@
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    const ok = document.execCommand('copy');
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (_) {
+      ok = false;
+    }
     document.body.removeChild(ta);
     return ok;
   }
@@ -143,7 +178,6 @@
   const icon = (name) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 
-  // A ordem abaixo é a mesma do menu, dos atalhos da Home e da tela de envio.
   const CATS = {
     pesquisa: { label: 'Pesquisa', action: 'Abrir' },
     extensao: { label: 'Extensão', action: 'Acessar' },
@@ -201,12 +235,15 @@
     app: $('#app'),
   };
   function showScreen(name) {
-    Object.entries(screens).forEach(([key, el]) => { el.hidden = key !== name; });
+    Object.entries(screens).forEach(([key, el]) => {
+      if (el) el.hidden = key !== name;
+    });
   }
 
   document.title = SITE;
   $$('[data-site-name]').forEach((n) => { n.textContent = SITE; });
-  $('#year').textContent = new Date().getFullYear();
+  const yearEl = $('#year');
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
   // ---------- Botões flutuantes (FAB) e barra de progresso ----------
   const fabTop = $('#fab-top');
@@ -234,15 +271,20 @@
   window.addEventListener('resize', syncScrollUi, { passive: true });
 
   // ---------- Verificação da configuração ----------
-  const configured = CFG.SUPABASE_URL && CFG.SUPABASE_KEY
+  const configured = Boolean(
+    CFG.SUPABASE_URL
+    && CFG.SUPABASE_KEY
     && !String(CFG.SUPABASE_URL).startsWith('COLE_')
-    && !String(CFG.SUPABASE_KEY).startsWith('COLE_');
+    && !String(CFG.SUPABASE_KEY).startsWith('COLE_')
+  );
 
   if (!configured || !window.supabase) {
-    showScreen('none');
-    $('#setup-warning').hidden = false;
+    showScreen(null);
+    const setupWarn = $('#setup-warning');
+    if (setupWarn) setupWarn.hidden = false;
     if (!window.supabase) {
-      $('#setup-warning .lead').textContent = 'Não foi possível carregar a biblioteca do Supabase. Verifique sua conexão e recarregue a página.';
+      const lead = $('#setup-warning .lead');
+      if (lead) lead.textContent = 'Não foi possível carregar a biblioteca do Supabase. Verifique sua conexão e recarregue a página.';
     }
     return;
   }
@@ -250,26 +292,31 @@
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
 
   // ---------- Tema ----------
-  $('#theme-btn').addEventListener('click', () => {
-    const html = document.documentElement;
-    const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    html.setAttribute('data-theme', next);
-    try { localStorage.setItem('blc3-theme', next); } catch (_) {}
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'dark' ? '#07080c' : '#f3f5f9');
-  });
+  const themeBtn = $('#theme-btn');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      try { localStorage.setItem('blc3-theme', next); } catch (_) {}
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#07080c' : '#f3f5f9');
+    });
+  }
 
   // ---------- Menu mobile ----------
   const nav = $('#nav');
   const menuBtn = $('#menu-btn');
   function closeMenu() {
-    nav.classList.remove('open');
-    menuBtn.setAttribute('aria-expanded', 'false');
+    if (nav) nav.classList.remove('open');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
   }
-  menuBtn.addEventListener('click', () => {
-    const open = nav.classList.toggle('open');
-    menuBtn.setAttribute('aria-expanded', String(open));
-  });
+  if (menuBtn && nav) {
+    menuBtn.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', String(open));
+    });
+  }
 
   // ---------- Login / cadastro ----------
   $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
@@ -279,8 +326,10 @@
       t.classList.toggle('active', on);
       t.setAttribute('aria-selected', String(on));
     });
-    $('#form-login').hidden = which !== 'login';
-    $('#form-register').hidden = which !== 'register';
+    const fLogin = $('#form-login');
+    const fReg = $('#form-register');
+    if (fLogin) fLogin.hidden = which !== 'login';
+    if (fReg) fReg.hidden = which !== 'register';
   }));
 
   $$('.toggle-pass').forEach((cb) => cb.addEventListener('change', () => {
@@ -300,18 +349,24 @@
 
   function setError(form, msg) {
     const p = $('.form-error', form);
+    if (!p) return;
     p.textContent = msg || '';
     p.hidden = !msg;
   }
 
   function setBusy(btn, on, label) {
-    if (on) { btn.dataset.label = btn.textContent; btn.textContent = label; }
-    else if (btn.dataset.label) { btn.textContent = btn.dataset.label; }
+    if (!btn) return;
+    if (on) {
+      btn.dataset.label = btn.textContent;
+      btn.textContent = label;
+    } else if (btn.dataset.label) {
+      btn.textContent = btn.dataset.label;
+    }
     btn.disabled = on;
   }
 
   function authMessage(error) {
-    const m = (error.message || '').toLowerCase();
+    const m = ((error && error.message) || '').toLowerCase();
     if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
     if (m.includes('already registered') || m.includes('already been registered')) return 'Este e-mail já possui conta. Use a aba Entrar.';
     if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
@@ -320,51 +375,61 @@
     return 'Não foi possível concluir. Tente novamente.';
   }
 
-  $('#form-login').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.currentTarget;
-    setError(f, '');
-    const email = f.elements.email.value.trim();
-    const password = f.elements.password.value;
-    if (!email || !password) return setError(f, 'Preencha o e-mail e a senha.');
-    const btn = $('button[type="submit"]', f);
-    setBusy(btn, true, 'Entrando…');
-    const { error } = await sb.auth.signInWithPassword({ email, password });
-    setBusy(btn, false);
-    if (error) setError(f, authMessage(error));
-  });
-
-  $('#form-register').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.currentTarget;
-    setError(f, '');
-    const name = f.elements.name.value.trim();
-    const email = f.elements.email.value.trim();
-    const phone = f.elements.phone.value.trim();
-    const phoneDigits = phone.replace(/\D/g, '');
-    const password = f.elements.password.value;
-    if (name.length < 2) return setError(f, 'Digite seu nome.');
-    if (!email) return setError(f, 'Digite seu e-mail.');
-    if (phoneDigits.length < 10) return setError(f, 'Digite um número de celular válido com DDD.');
-    if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
-    const btn = $('button[type="submit"]', f);
-    setBusy(btn, true, 'Enviando solicitação…');
-    const { data, error } = await sb.auth.signUp({
-      email,
-      password,
-      options: { data: { name, phone: formatPhone(phoneDigits) } },
+  const loginForm = $('#form-login');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      setError(f, '');
+      const email = f.elements.email.value.trim();
+      const password = f.elements.password.value;
+      if (!email || !password) return setError(f, 'Preencha o e-mail e a senha.');
+      const btn = $('button[type="submit"]', f);
+      setBusy(btn, true, 'Entrando…');
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      setBusy(btn, false);
+      if (error) setError(f, authMessage(error));
     });
-    setBusy(btn, false);
-    if (error) return setError(f, authMessage(error));
-    if (!data.session) {
-      toast('Solicitação enviada! Confirme seu e-mail e aguarde aprovação de um administrador.', 'success');
-    }
-  });
+  }
 
-  $('#logout-btn').addEventListener('click', async () => { await sb.auth.signOut(); });
-  $('#pending-logout-btn').addEventListener('click', async () => { await sb.auth.signOut(); });
+  const registerForm = $('#form-register');
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      setError(f, '');
+      const name = f.elements.name.value.trim();
+      const email = f.elements.email.value.trim();
+      const phone = f.elements.phone.value.trim();
+      const phoneDigits = phone.replace(/\D/g, '');
+      const password = f.elements.password.value;
+      if (name.length < 2) return setError(f, 'Digite seu nome.');
+      if (!email) return setError(f, 'Digite seu e-mail.');
+      if (phoneDigits.length < 10) return setError(f, 'Digite um número de celular válido com DDD.');
+      if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
+      const btn = $('button[type="submit"]', f);
+      setBusy(btn, true, 'Enviando solicitação…');
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { name, phone: formatPhone(phoneDigits) } },
+      });
+      setBusy(btn, false);
+      if (error) return setError(f, authMessage(error));
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return setError(f, 'Este e-mail já possui conta. Use a aba Entrar.');
+      }
+      f.reset();
+      toast('Solicitação enviada! Confirme seu e-mail (se solicitado) e aguarde aprovação de um administrador.', 'success');
+    });
+  }
 
-  // Verifica se o cadastro já foi aprovado (botão e checagem automática)
+  const logoutBtn = $('#logout-btn');
+  if (logoutBtn) logoutBtn.addEventListener('click', async () => { await sb.auth.signOut(); });
+
+  const pendingLogoutBtn = $('#pending-logout-btn');
+  if (pendingLogoutBtn) pendingLogoutBtn.addEventListener('click', async () => { await sb.auth.signOut(); });
+
   async function checkApproval(silent = false) {
     if (!state.user) return;
     const btn = $('#pending-refresh-btn');
@@ -380,7 +445,10 @@
       toast('Seu cadastro ainda está aguardando aprovação de um administrador.', 'info');
     }
   }
-  $('#pending-refresh-btn').addEventListener('click', () => checkApproval(false));
+  const pendingRefreshBtn = $('#pending-refresh-btn');
+  if (pendingRefreshBtn) {
+    pendingRefreshBtn.addEventListener('click', () => checkApproval(false));
+  }
 
   // ---------- Botões exclusivos de admin no topo ----------
   function updateAdminNav() {
@@ -403,10 +471,14 @@
 
   // ---------- Sessão ----------
   let currentUserId = null;
+  let sessionQueue = Promise.resolve();
 
   async function loadProfile(user) {
     for (let i = 0; i < 3; i += 1) {
-      const { data } = await sb.from('profiles').select('name, role, approved, email, phone').eq('id', user.id).maybeSingle();
+      const { data } = await sb.from('profiles')
+        .select('name, role, approved, email, phone')
+        .eq('id', user.id)
+        .maybeSingle();
       if (data) return data;
       await new Promise((r) => setTimeout(r, 400));
     }
@@ -419,8 +491,6 @@
     };
   }
 
-  // Admin: lê a tabela completa (com e-mail e celular).
-  // Aluno: lê apenas a view pública (id e nome dos colegas aprovados) — sem dados de contato.
   async function loadAllUsers(force = false) {
     if (state.usersLoaded && !force) return state.usersList;
 
@@ -473,23 +543,29 @@
       showScreen('auth');
       return;
     }
+
     if (currentUserId === session.user.id && state.user && state.profile?.approved) {
       state.user = session.user;
       return;
     }
+
     currentUserId = session.user.id;
     state.user = session.user;
     state.profile = await loadProfile(session.user);
 
     if (!state.profile || !state.profile.approved) {
-      $('#pending-user-name').textContent = state.profile?.name || session.user.email;
+      const pendingNameEl = $('#pending-user-name');
+      if (pendingNameEl) pendingNameEl.textContent = state.profile?.name || session.user.email;
       showScreen('pending');
       return;
     }
 
-    $('#user-name').textContent = state.profile.name;
-    $('#admin-badge').hidden = !isAdmin();
+    const userNameEl = $('#user-name');
+    if (userNameEl) userNameEl.textContent = state.profile.name;
+    const adminBadge = $('#admin-badge');
+    if (adminBadge) adminBadge.hidden = !isAdmin();
     updateAdminNav();
+
     if (isAdmin()) {
       await Promise.all([
         !state.pendingLoaded ? loadPendingPosts() : Promise.resolve(),
@@ -497,13 +573,18 @@
       ]);
       updateAdminNav();
     }
+
     showScreen('app');
-    if (location.hash !== '#/home') history.replaceState(null, '', '#/home');
+    if (!location.hash || location.hash === '#') {
+      history.replaceState(null, '', '#/home');
+    }
     route();
   }
 
   sb.auth.onAuthStateChange((_event, session) => {
-    setTimeout(() => handleSession(session), 0);
+    sessionQueue = sessionQueue.then(() => handleSession(session)).catch((err) => {
+      console.error('Erro na sessão:', err);
+    });
   });
 
   // ---------- Pasta Administrativa: Diretório de Integrantes ----------
@@ -625,32 +706,44 @@
     state.memberFilters = { q: '', sort: 'az', tab: 'all' };
     view.replaceChildren($('#tpl-members').content.cloneNode(true));
 
-    $('#members-filter-pills').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-mfilter]');
-      if (!btn) return;
-      state.memberFilters.tab = btn.dataset.mfilter;
-      $$('#members-filter-pills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
-      renderMembersGrid();
-    });
+    const pills = $('#members-filter-pills');
+    if (pills) {
+      pills.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-mfilter]');
+        if (!btn) return;
+        state.memberFilters.tab = btn.dataset.mfilter;
+        $$('#members-filter-pills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderMembersGrid();
+      });
+    }
 
-    $('#members-q').addEventListener('input', (e) => {
-      state.memberFilters.q = e.target.value;
-      renderMembersGrid();
-    });
+    const memQ = $('#members-q');
+    if (memQ) {
+      memQ.addEventListener('input', (e) => {
+        state.memberFilters.q = e.target.value;
+        renderMembersGrid();
+      });
+    }
 
-    $('#members-sort').addEventListener('change', (e) => {
-      state.memberFilters.sort = e.target.value;
-      renderMembersGrid();
-    });
+    const memSort = $('#members-sort');
+    if (memSort) {
+      memSort.addEventListener('change', (e) => {
+        state.memberFilters.sort = e.target.value;
+        renderMembersGrid();
+      });
+    }
 
-    $('#members-grid').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-copy]');
-      if (!btn) return;
-      const ok = await copyToClipboard(btn.dataset.copy);
-      toast(ok ? `${btn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
-    });
+    const memGrid = $('#members-grid');
+    if (memGrid) {
+      memGrid.addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-copy]');
+        if (!btn) return;
+        const ok = await copyToClipboard(btn.dataset.copy);
+        toast(ok ? `${btn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
+      });
+      memGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
+    }
 
-    $('#members-grid').innerHTML = '<div class="skeleton"></div>'.repeat(3);
     loadAllUsers(true).then(() => {
       if (view.dataset.route === 'integrantes') {
         renderMembersStats();
@@ -710,7 +803,6 @@
     toast('Aluno aprovado! Agora ele já pode entrar no site.', 'success');
   }
 
-  // Recusa: remove a conta por completo (função segura no banco), liberando o e-mail para novo cadastro.
   async function rejectUser(userId, btn) {
     if (!isAdmin()) return toast('Apenas administradores podem recusar cadastros.', 'error');
     const target = state.pendingUsers.find((u) => u.id === userId);
@@ -755,7 +847,8 @@
     if (!form) return;
     setError(form, '');
     form.hidden = false;
-    $('#notice-form-title').textContent = notice ? 'Editar aviso' : 'Novo aviso no mural';
+    const titleEl = $('#notice-form-title');
+    if (titleEl) titleEl.textContent = notice ? 'Editar aviso' : 'Novo aviso no mural';
     form.elements.id.value = notice ? notice.id : '';
     form.elements.title.value = notice ? notice.title : '';
     form.elements.content.value = notice ? notice.content : '';
@@ -878,7 +971,14 @@
       toast('Aviso atualizado!', 'success');
     } else {
       const { data, error } = await sb.from('notices')
-        .insert({ user_id: state.user.id, title, content, link_url: link, pinned })
+        .insert({
+          user_id: state.user.id,
+          author_name: state.profile?.name || 'Admin',
+          title,
+          content,
+          link_url: link,
+          pinned,
+        })
         .select('*')
         .maybeSingle();
       setBusy(btn, false);
@@ -908,6 +1008,7 @@
 
   // ---------- Checklist de alunos (Privacidade) ----------
   function renderUsersChecklist(container, selectedSet, excludeUserId, filterTerm = '') {
+    if (!container) return;
     const term = filterTerm.trim().toLowerCase();
     const candidates = state.usersList.filter((u) =>
       u.id !== excludeUserId
@@ -934,18 +1035,31 @@
   let modalPost = null;
   let modalSelected = new Set();
 
+  function openModalElement(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.setAttribute('open', '');
+  }
+
+  function closeModalElement(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
+  }
+
   async function openAccessModal(postId) {
     const p = findPostById(postId);
     if (!p || !canManageAccess(p)) return;
     modalPost = p;
     modalSelected = new Set();
 
-    $('#access-modal-title').textContent = `Acesso: ${p.title}`;
+    const titleEl = $('#access-modal-title');
+    if (titleEl) titleEl.textContent = `Acesso: ${p.title}`;
     const listEl = $('#access-users-list');
     const searchEl = $('#access-search');
-    searchEl.value = '';
-    listEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando alunos…</p>';
-    accessModal.showModal();
+    if (searchEl) searchEl.value = '';
+    if (listEl) listEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando alunos…</p>';
+    openModalElement(accessModal);
 
     await loadAllUsers();
     const { data, error } = await sb.from('post_access').select('user_id').eq('post_id', p.id);
@@ -956,44 +1070,55 @@
     renderUsersChecklist(listEl, modalSelected, p.user_id, '');
   }
 
-  $('#access-search').addEventListener('input', (e) => {
-    if (!modalPost) return;
-    renderUsersChecklist($('#access-users-list'), modalSelected, modalPost.user_id, e.target.value);
-  });
+  const accessSearchEl = $('#access-search');
+  if (accessSearchEl) {
+    accessSearchEl.addEventListener('input', (e) => {
+      if (!modalPost) return;
+      renderUsersChecklist($('#access-users-list'), modalSelected, modalPost.user_id, e.target.value);
+    });
+  }
 
-  $('#access-users-list').addEventListener('change', (e) => {
-    if (e.target.type !== 'checkbox') return;
-    if (e.target.checked) modalSelected.add(e.target.value);
-    else modalSelected.delete(e.target.value);
-  });
+  const accessUsersListEl = $('#access-users-list');
+  if (accessUsersListEl) {
+    accessUsersListEl.addEventListener('change', (e) => {
+      if (e.target.type !== 'checkbox') return;
+      if (e.target.checked) modalSelected.add(e.target.value);
+      else modalSelected.delete(e.target.value);
+    });
+  }
 
-  $('#close-access-modal').addEventListener('click', () => accessModal.close());
-  $('#cancel-access-btn').addEventListener('click', () => accessModal.close());
+  const closeAccessModalBtn = $('#close-access-modal');
+  if (closeAccessModalBtn) closeAccessModalBtn.addEventListener('click', () => closeModalElement(accessModal));
 
-  $('#save-access-btn').addEventListener('click', async () => {
-    if (!modalPost) return;
-    const btn = $('#save-access-btn');
-    setBusy(btn, true, 'Salvando…');
+  const cancelAccessBtn = $('#cancel-access-btn');
+  if (cancelAccessBtn) cancelAccessBtn.addEventListener('click', () => closeModalElement(accessModal));
 
-    const { error: delErr } = await sb.from('post_access').delete().eq('post_id', modalPost.id);
-    if (delErr) {
-      setBusy(btn, false);
-      return toast(`Não foi possível atualizar as permissões: ${formatSupabaseError(delErr)}`, 'error');
-    }
+  const saveAccessBtn = $('#save-access-btn');
+  if (saveAccessBtn) {
+    saveAccessBtn.addEventListener('click', async () => {
+      if (!modalPost) return;
+      setBusy(saveAccessBtn, true, 'Salvando…');
 
-    const rows = Array.from(modalSelected).map((uid) => ({ post_id: modalPost.id, user_id: uid }));
-    if (rows.length > 0) {
-      const { error: insErr } = await sb.from('post_access').insert(rows);
-      if (insErr) {
-        setBusy(btn, false);
-        return toast(`Erro ao salvar alunos selecionados: ${formatSupabaseError(insErr)}`, 'error');
+      const { error: delErr } = await sb.from('post_access').delete().eq('post_id', modalPost.id);
+      if (delErr) {
+        setBusy(saveAccessBtn, false);
+        return toast(`Não foi possível atualizar as permissões: ${formatSupabaseError(delErr)}`, 'error');
       }
-    }
 
-    setBusy(btn, false);
-    accessModal.close();
-    toast('Permissões de acesso atualizadas!', 'success');
-  });
+      const rows = Array.from(modalSelected).map((uid) => ({ post_id: modalPost.id, user_id: uid }));
+      if (rows.length > 0) {
+        const { error: insErr } = await sb.from('post_access').insert(rows);
+        if (insErr) {
+          setBusy(saveAccessBtn, false);
+          return toast(`Erro ao salvar alunos selecionados: ${formatSupabaseError(insErr)}`, 'error');
+        }
+      }
+
+      setBusy(saveAccessBtn, false);
+      closeModalElement(accessModal);
+      toast('Permissões de acesso atualizadas!', 'success');
+    });
+  }
 
   // ---------- Dados: Materiais ----------
   async function attachCovers(items) {
@@ -1056,7 +1181,7 @@
     const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(p.file_path, 120, { download: p.file_name || true });
     btn.disabled = false;
     if (error || !data) return toast('Não foi possível baixar o arquivo.', 'error');
-    window.location.href = data.signedUrl;
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   }
 
   async function copyPostLink(id) {
@@ -1122,7 +1247,7 @@
   }
 
   function route() {
-    if (!state.user || !state.profile?.approved) return;
+    if (!state.user || !state.profile?.approved || !view) return;
     const r = currentRoute();
     const rawR = location.hash.replace(/^#\/?/, '').split('?')[0];
     if ((rawR === 'moderacao' || rawR === 'integrantes') && !isAdmin()) {
@@ -1134,6 +1259,7 @@
     window.scrollTo(0, 0);
     syncScrollUi();
     view.dataset.route = r;
+
     const pageTitle = r === 'integrantes'
       ? 'Integrantes'
       : r === 'moderacao'
@@ -1146,6 +1272,7 @@
               ? 'Home'
               : PAGES[r].title;
     document.title = `${pageTitle} · ${SITE}`;
+
     if (r === 'integrantes') renderMembers();
     else if (r === 'moderacao') renderModeration();
     else if (r === 'enviar') renderUpload();
@@ -1155,32 +1282,30 @@
   window.addEventListener('hashchange', route);
 
   // ---------- Busca global (no topo) ----------
-  // Filtra ao digitar nas páginas de materiais. Em outras páginas (Enviar, Sobre, etc.),
-  // só vai para a Home ao apertar Enter — assim ninguém perde um formulário preenchido.
   const globalQ = $('#global-q');
   const isListRoute = () => LIST_ROUTES.includes(currentRoute());
 
-  globalQ.addEventListener('input', () => {
-    state.filters.q = globalQ.value;
-    if (isListRoute() && state.loaded) renderGrid();
-  });
+  if (globalQ) {
+    globalQ.addEventListener('input', () => {
+      state.filters.q = globalQ.value;
+      if (isListRoute() && state.loaded) renderGrid();
+    });
 
-  globalQ.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    if (!isListRoute()) location.hash = '#/home';
-    else globalQ.blur();
-  });
+    globalQ.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!isListRoute()) location.hash = '#/home';
+      else globalQ.blur();
+    });
+  }
 
   // ---------- Atualizações automáticas ----------
-  // Tela "cadastro em análise": verifica a aprovação a cada 30 s.
   setInterval(() => {
-    if (!screens.pending.hidden && !document.hidden) checkApproval(true);
+    if (screens.pending && !screens.pending.hidden && !document.hidden) checkApproval(true);
   }, 30000);
 
-  // Administradores: atualiza o contador de pendências a cada 60 s.
   setInterval(async () => {
-    if (!state.user || !isAdmin() || document.hidden) return;
+    if (!state.user || !isAdmin() || document.hidden || !view) return;
     await Promise.all([loadPendingPosts(), loadAllUsers(true)]);
     updateAdminNav();
     if (view.dataset.route === 'moderacao') {
@@ -1196,55 +1321,76 @@
 
     view.replaceChildren($('#tpl-list').content.cloneNode(true));
     const firstName = ((state.profile && state.profile.name) || '').trim().split(/\s+/)[0];
-    $('#list-eyebrow').textContent = r === 'home' && firstName ? `Campus III · Letras · Olá, ${firstName}` : page.eyebrow;
-    $('#list-title').textContent = page.title;
-    $('#list-sub').textContent = page.sub;
-    $('#sort').value = state.filters.sort;
+    const eyebrowEl = $('#list-eyebrow');
+    const titleEl = $('#list-title');
+    const subEl = $('#list-sub');
+    if (eyebrowEl) {
+      eyebrowEl.textContent = r === 'home' && firstName ? `Campus III · Letras · Olá, ${firstName}` : page.eyebrow;
+    }
+    if (titleEl) titleEl.textContent = page.title;
+    if (subEl) subEl.textContent = page.sub;
+
+    const sortEl = $('#sort');
+    if (sortEl) {
+      sortEl.value = state.filters.sort;
+      sortEl.addEventListener('change', (e) => { state.filters.sort = e.target.value; renderGrid(); });
+    }
 
     if (r === 'home') {
-      $('#new-notice-btn').addEventListener('click', () => openNoticeForm());
-      $('#cancel-notice-btn').addEventListener('click', closeNoticeForm);
-      $('#notice-form').addEventListener('submit', saveNotice);
-      $('#notices-more-btn').addEventListener('click', () => {
-        state.noticesExpanded = !state.noticesExpanded;
-        renderBoard();
-      });
-      $('#notices-list').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-notice-action]');
-        if (!btn) return;
-        const id = btn.dataset.id;
-        if (btn.dataset.noticeAction === 'edit') {
-          const item = state.notices.find((x) => x.id === id);
-          if (item) openNoticeForm(item);
-        } else if (btn.dataset.noticeAction === 'delete') {
-          deleteNotice(id, btn);
-        }
-      });
+      const newNoticeBtn = $('#new-notice-btn');
+      const cancelNoticeBtn = $('#cancel-notice-btn');
+      const noticeForm = $('#notice-form');
+      const moreBtn = $('#notices-more-btn');
+      const noticesList = $('#notices-list');
+      const shortcuts = $('#shortcuts');
+
+      if (newNoticeBtn) newNoticeBtn.addEventListener('click', () => openNoticeForm());
+      if (cancelNoticeBtn) cancelNoticeBtn.addEventListener('click', closeNoticeForm);
+      if (noticeForm) noticeForm.addEventListener('submit', saveNotice);
+      if (moreBtn) {
+        moreBtn.addEventListener('click', () => {
+          state.noticesExpanded = !state.noticesExpanded;
+          renderBoard();
+        });
+      }
+      if (noticesList) {
+        noticesList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-notice-action]');
+          if (!btn) return;
+          const id = btn.dataset.id;
+          if (btn.dataset.noticeAction === 'edit') {
+            const item = state.notices.find((x) => x.id === id);
+            if (item) openNoticeForm(item);
+          } else if (btn.dataset.noticeAction === 'delete') {
+            deleteNotice(id, btn);
+          }
+        });
+      }
 
       if (state.noticesLoaded) {
         renderBoard();
       } else {
         loadNotices().then(() => { if (view.dataset.route === 'home') renderBoard(); });
       }
+
+      if (shortcuts) {
+        shortcuts.hidden = false;
+        renderShortcuts();
+      }
     }
 
-    if (r === 'home') {
-      $('#shortcuts').hidden = false;
-      renderShortcuts();
-    }
-
-    $('#sort').addEventListener('change', (e) => { state.filters.sort = e.target.value; renderGrid(); });
-    $('#grid').addEventListener('click', onGridClick);
-
-    if (state.loaded) {
-      renderGrid();
-    } else {
-      $('#grid').innerHTML = '<div class="skeleton"></div>'.repeat(6);
-      loadPosts().then(() => { if (view.dataset.route === r) renderGrid(); });
+    const gridEl = $('#grid');
+    if (gridEl) {
+      gridEl.addEventListener('click', onGridClick);
+      if (state.loaded) {
+        renderGrid();
+      } else {
+        gridEl.innerHTML = '<div class="skeleton"></div>'.repeat(6);
+        loadPosts().then(() => { if (view.dataset.route === r) renderGrid(); });
+      }
     }
   }
 
-  // Atalhos da Home: um cartão por categoria, com a quantidade de materiais.
   function renderShortcuts() {
     const box = $('#shortcuts');
     if (!box || box.hidden) return;
@@ -1266,7 +1412,7 @@
       (cat === 'all' || p.category === cat)
       && (!term || [p.title, p.description, p.author_name].some((v) => (v || '').toLowerCase().includes(term))));
     if (sort === 'old') list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    else if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'));
+    else if (sort === 'az') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
     else list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     return list;
   }
@@ -1310,8 +1456,10 @@
     renderShortcuts();
     const list = filteredPosts();
     const count = $('#count');
-    count.hidden = list.length === 0;
-    count.textContent = list.length === 1 ? '1 material' : `${list.length} materiais`;
+    if (count) {
+      count.hidden = list.length === 0;
+      count.textContent = list.length === 1 ? '1 material' : `${list.length} materiais`;
+    }
 
     if (list.length === 0) {
       let title = 'Nada encontrado';
@@ -1381,8 +1529,10 @@
     if (!grid) return;
     const list = state.pendingPosts;
     const count = $('#mod-count');
-    count.hidden = list.length === 0;
-    count.textContent = list.length === 1 ? '1 envio pendente' : `${list.length} envios pendentes`;
+    if (count) {
+      count.hidden = list.length === 0;
+      count.textContent = list.length === 1 ? '1 envio pendente' : `${list.length} envios pendentes`;
+    }
 
     if (list.length === 0) {
       grid.innerHTML = `
@@ -1411,14 +1561,18 @@
       return;
     }
     view.replaceChildren($('#tpl-moderation').content.cloneNode(true));
-    $('#mod-grid').addEventListener('click', onModerationClick);
+    const modGrid = $('#mod-grid');
+    if (modGrid) modGrid.addEventListener('click', onModerationClick);
 
-    $('#pending-users-list').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-user-action]');
-      if (!btn) return;
-      if (btn.dataset.userAction === 'approve') approveUser(btn.dataset.id, btn);
-      if (btn.dataset.userAction === 'reject') rejectUser(btn.dataset.id, btn);
-    });
+    const pendingUsersEl = $('#pending-users-list');
+    if (pendingUsersEl) {
+      pendingUsersEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-user-action]');
+        if (!btn) return;
+        if (btn.dataset.userAction === 'approve') approveUser(btn.dataset.id, btn);
+        if (btn.dataset.userAction === 'reject') rejectUser(btn.dataset.id, btn);
+      });
+    }
 
     loadAllUsers(true).then(() => {
       if (view.dataset.route === 'moderacao') {
@@ -1429,8 +1583,8 @@
 
     if (state.pendingLoaded) {
       renderModerationGrid();
-    } else {
-      $('#mod-grid').innerHTML = '<div class="skeleton"></div>'.repeat(3);
+    } else if (modGrid) {
+      modGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
       loadPendingPosts().then(() => { if (view.dataset.route === 'moderacao') renderModerationGrid(); });
     }
   }
@@ -1444,14 +1598,18 @@
 
     const form = $('#form-upload');
     const select = $('#up-category');
+    if (!form || !select) return;
+
     select.innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
 
+    const uploadLead = $('#upload-lead');
+    const uploadSubmitBtn = $('#upload-submit-btn');
     if (isAdmin()) {
-      $('#upload-lead').textContent = 'Publique um arquivo, um link, ou ambos diretamente no Blog letras campus III.';
-      $('#upload-submit-btn').textContent = 'Publicar agora';
+      if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos diretamente no Blog letras campus III.';
+      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Publicar agora';
     } else {
-      $('#upload-lead').textContent = 'Publique um arquivo, um link, ou ambos. Após aprovação de um administrador, ficará visível conforme a privacidade escolhida.';
-      $('#upload-submit-btn').textContent = 'Enviar para aprovação';
+      if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos. Após aprovação de um administrador, ficará visível conforme a privacidade escolhida.';
+      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
     }
 
     const privBox = $('#private-users-box');
@@ -1461,24 +1619,28 @@
     $$('input[name="visibility"]', form).forEach((radio) => {
       radio.addEventListener('change', async () => {
         const isPriv = radio.value === 'private' && radio.checked;
-        privBox.hidden = !isPriv;
-        if (isPriv) {
+        if (privBox) privBox.hidden = !isPriv;
+        if (isPriv && usersListEl) {
           usersListEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando lista de alunos…</p>';
           await loadAllUsers();
-          renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
+          renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl ? userSearchEl.value : '');
         }
       });
     });
 
-    userSearchEl.addEventListener('input', () => {
-      renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
-    });
+    if (userSearchEl) {
+      userSearchEl.addEventListener('input', () => {
+        renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
+      });
+    }
 
-    usersListEl.addEventListener('change', (e) => {
-      if (e.target.type !== 'checkbox') return;
-      if (e.target.checked) uploadSelectedUsers.add(e.target.value);
-      else uploadSelectedUsers.delete(e.target.value);
-    });
+    if (usersListEl) {
+      usersListEl.addEventListener('change', (e) => {
+        if (e.target.type !== 'checkbox') return;
+        if (e.target.checked) uploadSelectedUsers.add(e.target.value);
+        else uploadSelectedUsers.delete(e.target.value);
+      });
+    }
 
     const hints = {
       eventos: 'Compartilhe programações, cartazes, links de inscrição ou registros de eventos.',
@@ -1490,28 +1652,39 @@
       pesquisa: 'Compartilhe artigos, resumos, referências ou links de pesquisa acadêmica.',
       tcc: 'Envie PDF/DOCX/ZIP do TCC ou cole o link do Google Docs, Overleaf, GitHub ou apresentação.',
     };
-    const updateHint = () => { $('#link-hint').textContent = hints[select.value]; };
+    const updateHint = () => {
+      const hintEl = $('#link-hint');
+      if (hintEl) hintEl.textContent = hints[select.value] || '';
+    };
     select.addEventListener('change', updateHint);
     updateHint();
 
     const desc = form.elements.description;
-    desc.addEventListener('input', () => { $('#desc-count').textContent = `${desc.value.length}/1000`; });
+    if (desc) {
+      desc.addEventListener('input', () => {
+        const dc = $('#desc-count');
+        if (dc) dc.textContent = `${desc.value.length}/1000`;
+      });
+    }
 
     const fileInput = $('#up-file');
     const filePreview = $('#file-preview');
     const filePreviewText = $('#file-preview-text');
     const clearFile = () => {
-      fileInput.value = '';
-      filePreview.hidden = true;
-      filePreviewText.textContent = '';
+      if (fileInput) fileInput.value = '';
+      if (filePreview) filePreview.hidden = true;
+      if (filePreviewText) filePreviewText.textContent = '';
     };
-    fileInput.addEventListener('change', () => {
-      const f = fileInput.files[0];
-      if (!f) return clearFile();
-      filePreviewText.textContent = `${f.name} · ${fmtSize(f.size)}`;
-      filePreview.hidden = false;
-    });
-    $('#clear-file-btn').addEventListener('click', clearFile);
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return clearFile();
+        if (filePreviewText) filePreviewText.textContent = `${f.name} · ${fmtSize(f.size)}`;
+        if (filePreview) filePreview.hidden = false;
+      });
+    }
+    const clearFileBtn = $('#clear-file-btn');
+    if (clearFileBtn) clearFileBtn.addEventListener('click', clearFile);
 
     const coverInput = $('#up-cover');
     const coverWrap = $('#cover-preview-wrap');
@@ -1522,19 +1695,22 @@
         URL.revokeObjectURL(coverObjectUrl);
         coverObjectUrl = null;
       }
-      coverInput.value = '';
-      coverImg.src = '';
-      coverWrap.hidden = true;
+      if (coverInput) coverInput.value = '';
+      if (coverImg) coverImg.src = '';
+      if (coverWrap) coverWrap.hidden = true;
     };
-    coverInput.addEventListener('change', () => {
-      const f = coverInput.files[0];
-      if (!f) return clearCover();
-      if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
-      coverObjectUrl = URL.createObjectURL(f);
-      coverImg.src = coverObjectUrl;
-      coverWrap.hidden = false;
-    });
-    $('#clear-cover-btn').addEventListener('click', clearCover);
+    if (coverInput) {
+      coverInput.addEventListener('change', () => {
+        const f = coverInput.files && fileInput.files[0];
+        if (!f) return clearCover();
+        if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
+        coverObjectUrl = URL.createObjectURL(f);
+        if (coverImg) coverImg.src = coverObjectUrl;
+        if (coverWrap) coverWrap.hidden = false;
+      });
+    }
+    const clearCoverBtn = $('#clear-cover-btn');
+    if (clearCoverBtn) clearCoverBtn.addEventListener('click', clearCover);
 
     form.addEventListener('submit', submitUpload);
   }
@@ -1544,19 +1720,20 @@
     const form = e.currentTarget;
     const errBox = $('#upload-error');
     const fail = (msg) => {
+      if (!errBox) return;
       errBox.textContent = msg;
       errBox.hidden = false;
       errBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
     };
-    errBox.hidden = true;
+    if (errBox) errBox.hidden = true;
 
     const category = form.elements.category.value;
     const visibility = form.elements.visibility.value === 'private' ? 'private' : 'public';
     const title = form.elements.title.value.trim();
     const description = form.elements.description.value.trim();
     const rawLink = form.elements.link.value.trim();
-    const file = form.elements.file.files[0] || null;
-    const cover = form.elements.cover.files[0] || null;
+    const file = (form.elements.file.files && form.elements.file.files[0]) || null;
+    const cover = (form.elements.cover.files && form.elements.cover.files[0]) || null;
 
     if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
     const link = rawLink ? safeUrl(rawLink) : null;
@@ -1588,9 +1765,9 @@
       const filePath = file ? await upload(file, '') : null;
       const coverPath = cover ? await upload(cover, 'capa-') : null;
 
-      // O banco define sozinho o autor e o status (pendente para alunos, aprovado para admins).
       const { data: inserted, error } = await sb.from('posts').insert({
         user_id: state.user.id,
+        author_name: state.profile?.name || 'Aluno',
         title,
         description,
         category,
@@ -1636,6 +1813,7 @@
 
   // ---------- Página: sobre ----------
   function renderAbout() {
+    if (!view) return;
     view.replaceChildren($('#tpl-about').content.cloneNode(true));
     $$('[data-site-name]', view).forEach((n) => { n.textContent = SITE; });
   }
