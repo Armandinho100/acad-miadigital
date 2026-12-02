@@ -1,7 +1,62 @@
-<div class="category-pills" id="members-filter-pills" role="tablist" aria-label="Filtrar integrantes">
-  <button type="button" class="pill-btn active" data-mfilter="all">Todos</button>
-  <button type="button" class="pill-btn" data-mfilter="admin">Administradores</button>
-  <button type="button" class="pill-btn" data-mfilter="approved">Alunos ativos</button>
-  <button type="button" class="pill-btn" data-mfilter="pending">Pendentes</button>
-  <button type="button" class="pill-btn" data-mfilter="visitors">Fichas de acesso</button>
-</div>
+<fieldset class="catalog-fieldset">
+  <legend>Catalogação completa <small>(opcional — aparece ao expandir o material)</small></legend>
+  <div class="field-grid-2">
+    <label class="field">
+      <span>Aluno(a) / Autor(a) do trabalho</span>
+      <input type="text" name="student_name" maxlength="140" placeholder="Nome completo do(a) aluno(a)">
+    </label>
+    <label class="field">
+      <span>Professora / Orientadora</span>
+      <input type="text" name="teacher_name" maxlength="140" placeholder="Ex.: Prof.ª Dra. Maria Silva">
+    </label>
+  </div>
+  <div class="field-grid-2">
+    <label class="field">
+      <span>Curso específico / Habilitação</span>
+      <input type="text" name="course_name" maxlength="140" placeholder="Ex.: Letras Português / Espanhol">
+    </label>
+    <label class="field">
+      <span>Data de criação do material</span>
+      <input type="text" name="work_date" maxlength="60" placeholder="Ex.: 2026.2 ou 15/11/2026">
+    </label>
+  </div>
+  <label class="field">
+    <span>Material / Recursos utilizados</span>
+    <input type="text" name="materials_used" maxlength="300" placeholder="Ex.: Slides, jogo didático, corpus literário, PDF, áudio...">
+  </label>
+  <label class="field" style="margin-bottom:0">
+    <span>Observações acadêmicas / Disciplina / Turma</span>
+    <textarea name="academic_notes" rows="2" maxlength="500" placeholder="Disciplina, período, contexto da atividade ou observações adicionais..."></textarea>
+  </label>
+</fieldset>
+
+<fieldset class="catalog-fieldset" id="visitor-identity-box">
+  <legend>Identificação de quem está enviando <small>(opcional · não duplica se já enviou com o mesmo e-mail)</small></legend>
+  <p class="hint" id="visitor-identity-saved-hint" hidden style="margin-bottom:.75rem;color:var(--accent);"></p>
+  <div id="visitor-identity-fields">
+    <div class="field-grid-2">
+      <label class="field">
+        <span>E-mail</span>
+        <input type="email" name="visitor_email" maxlength="160" placeholder="seuemail@exemplo.com">
+      </label>
+      <label class="field">
+        <span>Nome completo</span>
+        <input type="text" name="visitor_name" maxlength="140" placeholder="Seu nome completo">
+      </label>
+    </div>
+    <div class="field-grid-3">
+      <label class="field" style="margin-bottom:0">
+        <span>WhatsApp</span>
+        <input type="tel" name="visitor_whatsapp" maxlength="30" placeholder="(83) 99999-9999">
+      </label>
+      <label class="field" style="margin-bottom:0">
+        <span>Curso</span>
+        <input type="text" name="visitor_course" maxlength="120" placeholder="Ex.: Letras">
+      </label>
+      <label class="field" style="margin-bottom:0">
+        <span>Sala / Turma / Período</span>
+        <input type="text" name="visitor_classroom" maxlength="80" placeholder="Ex.: Sala 04 · 5º período">
+      </label>
+    </div>
+  </div>
+</fieldset>
