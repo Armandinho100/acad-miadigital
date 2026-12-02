@@ -1,7 +1,7 @@
 // =====================================================
 //  BLOG LETRAS CAMPUS III — lógica do site
-//  Modo público temporário (sem login obrigatório),
-//  entrada ADM, mural de avisos, listagem, moderação, envio e TCC.
+//  Modo público temporário, entrada ADM, mural de avisos,
+//  listagem com catalogação expansível, moderação e integrantes.
 // =====================================================
 (() => {
   'use strict';
@@ -9,6 +9,7 @@
   const CFG = window.APP_CONFIG || {};
   const SITE = CFG.SITE_NAME || 'Blog letras campus III';
   const BUCKET = 'materiais';
+  const VISITOR_STORAGE_KEY = 'blc3-visitor-identity-v1';
   const MB = 1024 * 1024;
   const MAX_FILE = 25 * MB;
   const MAX_COVER = 5 * MB;
@@ -114,6 +115,24 @@
     try { return JSON.stringify(err); } catch (_) { return 'Erro ao comunicar com o servidor.'; }
   }
 
+  function getSavedVisitorIdentity() {
+    try {
+      const raw = localStorage.getItem(VISITOR_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.email ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveVisitorIdentityLocally(info) {
+    try {
+      if (!info || !info.email) return;
+      localStorage.setItem(VISITOR_STORAGE_KEY, JSON.stringify(info));
+    } catch (_) {}
+  }
+
   let toastTimer;
   function toast(msg, type = 'info') {
     const t = $('#toast');
@@ -169,6 +188,8 @@
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   };
   const icon = (name) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -203,6 +224,7 @@
     user: null,
     profile: null,
     allProfiles: [],
+    visitorIdentities: [],
     usersList: [],
     pendingUsers: [],
     usersLoaded: false,
@@ -435,16 +457,26 @@
     if (state.usersLoaded && !force) return state.usersList;
 
     if (isAdmin()) {
-      const { data, error } = await sb.from('profiles')
-        .select('id, name, email, phone, role, approved, created_at')
-        .order('created_at', { ascending: false })
-        .limit(500);
-      if (!error && data) {
-        state.allProfiles = data;
-        state.usersList = data.filter((u) => u.approved);
-        state.pendingUsers = data.filter((u) => !u.approved);
-        state.usersLoaded = true;
+      const [profRes, visRes] = await Promise.all([
+        sb.from('profiles')
+          .select('id, name, email, phone, role, approved, created_at')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        sb.from('visitor_identities')
+          .select('id, email, full_name, whatsapp, course, classroom, created_at, updated_at')
+          .order('updated_at', { ascending: false })
+          .limit(500),
+      ]);
+
+      if (!profRes.error && profRes.data) {
+        state.allProfiles = profRes.data;
+        state.usersList = profRes.data.filter((u) => u.approved);
+        state.pendingUsers = profRes.data.filter((u) => !u.approved);
       }
+      if (!visRes.error && visRes.data) {
+        state.visitorIdentities = visRes.data;
+      }
+      state.usersLoaded = true;
     } else {
       try {
         const { data, error } = await sb.from('profiles_public')
@@ -466,6 +498,7 @@
       state.user = null;
       state.profile = { name: 'Visitante', role: 'guest', approved: true };
       state.allProfiles = [];
+      state.visitorIdentities = [];
       state.usersList = [];
       state.pendingUsers = [];
       state.usersLoaded = false;
@@ -539,67 +572,95 @@
   function renderMembersStats() {
     const statsEl = $('#members-stats');
     if (!statsEl) return;
-    const total = state.allProfiles.length;
     const admins = state.allProfiles.filter((u) => u.role === 'admin' && u.approved).length;
     const approved = state.allProfiles.filter((u) => u.role !== 'admin' && u.approved).length;
-    const pending = state.allProfiles.filter((u) => !u.approved).length;
+    const visitors = state.visitorIdentities.length;
+    const total = state.allProfiles.length + visitors;
 
     statsEl.innerHTML = `
-      <div class="stat-box"><strong>${total}</strong><span>Total cadastrados</span></div>
+      <div class="stat-box"><strong>${total}</strong><span>Total na pasta</span></div>
       <div class="stat-box accent-2"><strong>${admins}</strong><span>Administradores</span></div>
       <div class="stat-box accent-1"><strong>${approved}</strong><span>Alunos ativos</span></div>
-      <div class="stat-box"><strong>${pending}</strong><span>Aguardando aprovação</span></div>
+      <div class="stat-box"><strong>${visitors}</strong><span>Fichas de acesso</span></div>
     `;
+  }
+
+  function combinedDirectoryList() {
+    const profileItems = state.allProfiles.map((u) => ({
+      ...u,
+      _kind: 'profile',
+      display_name: u.name || 'Integrante',
+      display_phone: u.phone || '',
+      sort_date: u.created_at,
+    }));
+
+    const visitorItems = state.visitorIdentities.map((v) => ({
+      ...v,
+      _kind: 'visitor',
+      role: 'visitor',
+      approved: true,
+      display_name: v.full_name || v.email || 'Visitante identificado',
+      display_phone: v.whatsapp || '',
+      sort_date: v.updated_at || v.created_at,
+    }));
+
+    return [...profileItems, ...visitorItems];
   }
 
   function filteredMembers() {
     const { q, sort, tab } = state.memberFilters;
     const term = q.trim().toLowerCase();
-    const list = state.allProfiles.filter((u) => {
-      if (tab === 'admin' && !(u.role === 'admin' && u.approved)) return false;
-      if (tab === 'approved' && !(u.role !== 'admin' && u.approved)) return false;
-      if (tab === 'pending' && u.approved) return false;
+    const list = combinedDirectoryList().filter((u) => {
+      if (tab === 'admin' && !(u._kind === 'profile' && u.role === 'admin' && u.approved)) return false;
+      if (tab === 'approved' && !(u._kind === 'profile' && u.role !== 'admin' && u.approved)) return false;
+      if (tab === 'pending' && !(u._kind === 'profile' && !u.approved)) return false;
+      if (tab === 'visitors' && u._kind !== 'visitor') return false;
       if (!term) return true;
-      return [u.name, u.email, u.phone].some((v) => String(v || '').toLowerCase().includes(term));
+      return [u.display_name, u.email, u.display_phone, u.course, u.classroom]
+        .some((v) => String(v || '').toLowerCase().includes(term));
     });
 
     if (sort === 'recent') {
-      list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      list.sort((a, b) => new Date(b.sort_date) - new Date(a.sort_date));
     } else if (sort === 'role') {
+      const rank = (x) => (x.role === 'admin' ? 0 : (x._kind === 'profile' ? 1 : 2));
       list.sort((a, b) => {
-        const ra = a.role === 'admin' ? 0 : 1;
-        const rb = b.role === 'admin' ? 0 : 1;
-        if (ra !== rb) return ra - rb;
-        return String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR');
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        return String(a.display_name).localeCompare(String(b.display_name), 'pt-BR');
       });
     } else {
-      list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR'));
+      list.sort((a, b) => String(a.display_name).localeCompare(String(b.display_name), 'pt-BR'));
     }
     return list;
   }
 
   function memberCardHtml(u) {
-    const isAdm = u.role === 'admin' && u.approved;
+    const isVisitor = u._kind === 'visitor';
+    const isAdm = !isVisitor && u.role === 'admin' && u.approved;
     const statusClass = isAdm ? 'is-admin' : (!u.approved ? 'is-pending' : '');
-    const roleBadge = isAdm
-      ? '<span class="role-pill admin">Admin</span>'
-      : (u.approved
-        ? '<span class="role-pill approved">Aluno aprovado</span>'
-        : '<span class="role-pill pending">Pendente</span>');
+    const roleBadge = isVisitor
+      ? '<span class="role-pill visitor">Ficha de acesso</span>'
+      : isAdm
+        ? '<span class="role-pill admin">Admin</span>'
+        : (u.approved
+          ? '<span class="role-pill approved">Aluno aprovado</span>'
+          : '<span class="role-pill pending">Pendente</span>');
 
     const email = u.email ? String(u.email).trim() : '';
-    const phone = u.phone ? formatPhone(u.phone) : '';
+    const phone = u.display_phone ? formatPhone(u.display_phone) : '';
     const wa = phone ? whatsappUrl(phone) : null;
+    const courseRoom = [u.course, u.classroom].filter(Boolean).join(' · ');
 
     return `
       <article class="member-card ${statusClass}">
         <div class="member-top">
-          <div class="member-avatar" aria-hidden="true">${esc(initials(u.name))}</div>
+          <div class="member-avatar" aria-hidden="true">${esc(initials(u.display_name))}</div>
           <div class="member-info">
-            <h3 title="${esc(u.name || 'Integrante')}">${esc(u.name || 'Integrante')}</h3>
+            <h3 title="${esc(u.display_name)}">${esc(u.display_name)}</h3>
             <div class="member-badges">
               ${roleBadge}
-              <span class="hint">desde ${esc(fmtDate(u.created_at))}</span>
+              <span class="hint">${isVisitor ? 'atualizado em' : 'desde'} ${esc(fmtDate(u.sort_date))}</span>
             </div>
           </div>
         </div>
@@ -611,14 +672,20 @@
           </div>
           <div class="contact-row">
             ${icon('phone')}
-            <span>${esc(phone || 'Celular não informado')}</span>
+            <span>${esc(phone || 'WhatsApp/Celular não informado')}</span>
           </div>
+          ${courseRoom ? `
+            <div class="contact-row">
+              ${icon('book')}
+              <span title="${esc(courseRoom)}">${esc(courseRoom)}</span>
+            </div>` : ''}
         </div>
 
         <div class="member-actions">
           ${wa ? `<a class="btn btn-sm btn-whatsapp" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">${icon('external')}WhatsApp</a>` : ''}
           ${phone ? `<button type="button" class="btn btn-sm" data-copy="${esc(phone)}" data-label="Celular">${icon('copy')}Celular</button>` : ''}
           ${email ? `<button type="button" class="btn btn-sm" data-copy="${esc(email)}" data-label="E-mail">${icon('copy')}E-mail</button>` : ''}
+          ${isVisitor ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-delete-visitor="${esc(u.id)}" title="Remover ficha">${icon('x')}</button>` : ''}
         </div>
       </article>`;
   }
@@ -631,14 +698,14 @@
     const list = filteredMembers();
     if (count) {
       count.hidden = list.length === 0;
-      count.textContent = list.length === 1 ? '1 integrante encontrado' : `${list.length} integrantes encontrados`;
+      count.textContent = list.length === 1 ? '1 registro encontrado' : `${list.length} registros encontrados`;
     }
 
     if (list.length === 0) {
       grid.innerHTML = `
         <div class="empty">
-          <h3>Nenhum integrante encontrado</h3>
-          <p>Ajuste o filtro ou busque por outro nome, e-mail ou número.</p>
+          <h3>Nenhum registro encontrado</h3>
+          <p>Ajuste o filtro ou busque por outro nome, e-mail, curso ou número.</p>
         </div>`;
       return;
     }
@@ -684,10 +751,27 @@
     const memGrid = $('#members-grid');
     if (memGrid) {
       memGrid.addEventListener('click', async (e) => {
-        const btn = e.target.closest('[data-copy]');
-        if (!btn) return;
-        const ok = await copyToClipboard(btn.dataset.copy);
-        toast(ok ? `${btn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
+        const copyBtn = e.target.closest('[data-copy]');
+        if (copyBtn) {
+          const ok = await copyToClipboard(copyBtn.dataset.copy);
+          toast(ok ? `${copyBtn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
+          return;
+        }
+        const delVisBtn = e.target.closest('[data-delete-visitor]');
+        if (delVisBtn) {
+          const vid = delVisBtn.dataset.deleteVisitor;
+          if (!window.confirm('Remover esta ficha de acesso da pasta?')) return;
+          delVisBtn.disabled = true;
+          const { error } = await sb.from('visitor_identities').delete().eq('id', vid);
+          if (error) {
+            delVisBtn.disabled = false;
+            return toast('Não foi possível remover a ficha.', 'error');
+          }
+          state.visitorIdentities = state.visitorIdentities.filter((x) => x.id !== vid);
+          renderMembersStats();
+          renderMembersGrid();
+          toast('Ficha removida.', 'success');
+        }
       });
       memGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
     }
@@ -1356,11 +1440,32 @@
     const term = q.trim().toLowerCase();
     const list = state.posts.filter((p) =>
       (cat === 'all' || p.category === cat)
-      && (!term || [p.title, p.description, p.author_name].some((v) => (v || '').toLowerCase().includes(term))));
+      && (!term || [
+        p.title, p.description, p.author_name,
+        p.student_name, p.teacher_name, p.course_name, p.work_date, p.materials_used, p.academic_notes,
+      ].some((v) => (v || '').toLowerCase().includes(term))));
     if (sort === 'old') list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     else if (sort === 'az') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
     else list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     return list;
+  }
+
+  function buildCatalogRows(p) {
+    const entries = [
+      { label: 'Aluno(a) / Autor(a)', val: p.student_name },
+      { label: 'Professora / Orientadora', val: p.teacher_name },
+      { label: 'Curso específico', val: p.course_name },
+      { label: 'Data de criação', val: p.work_date },
+      { label: 'Material / Recursos utilizados', val: p.materials_used },
+      { label: 'Observações acadêmicas', val: p.academic_notes },
+    ].filter((item) => item.val && String(item.val).trim() !== '');
+
+    if (!entries.length) return '';
+    return entries.map((item) => `
+      <div class="detail-row">
+        <strong>${esc(item.label)}</strong>
+        <span>${esc(item.val)}</span>
+      </div>`).join('');
   }
 
   function cardHtml(p) {
@@ -1370,6 +1475,9 @@
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
+    const detailsHtml = buildCatalogRows(p);
+    const detailsId = `details-${esc(p.id)}`;
+
     return `
       <article class="card" data-cat="${cat}">
         <div class="card-cover">
@@ -1381,15 +1489,17 @@
           <h3>${esc(p.title)}</h3>
           ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
           <div class="meta">
-            <span>por ${esc(p.author_name || 'Aluno')}</span>
+            <span>por ${esc(p.student_name || p.author_name || 'Aluno')}</span>
             <span>${esc(fmtDate(p.created_at))}</span>
             ${size ? `<span>${esc(size)}</span>` : ''}
           </div>
+          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
         </div>
         <div class="card-actions">
           ${link ? `<a class="btn btn-primary btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
+          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
           ${canManageAccess(p) ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso de ${esc(p.title)}" title="Gerenciar quem tem acesso">${icon('users')}</button>` : ''}
           ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
         </div>
@@ -1427,9 +1537,19 @@
     grid.innerHTML = list.map(cardHtml).join('');
   }
 
+  function toggleCardDetails(btn) {
+    const target = document.getElementById(btn.dataset.target);
+    if (!target) return;
+    const willOpen = target.hidden;
+    target.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', String(willOpen));
+    btn.innerHTML = `${icon('info')}${willOpen ? 'Ocultar' : 'Detalhes'}`;
+  }
+
   function onGridClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
+    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
     if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
     if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
     if (btn.dataset.action === 'access') openAccessModal(btn.dataset.id);
@@ -1444,6 +1564,9 @@
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
+    const detailsHtml = buildCatalogRows(p);
+    const detailsId = `mod-details-${esc(p.id)}`;
+
     return `
       <article class="card" data-cat="${cat}">
         <div class="card-cover">
@@ -1455,14 +1578,16 @@
           <h3>${esc(p.title)}</h3>
           ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
           <div class="meta">
-            <span>por ${esc(p.author_name || 'Aluno')}</span>
+            <span>por ${esc(p.student_name || p.author_name || 'Aluno')}</span>
             <span>${esc(fmtDate(p.created_at))}</span>
             ${size ? `<span>${esc(size)}</span>` : ''}
           </div>
+          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
         </div>
         <div class="card-actions">
           ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
+          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
           ${isPriv ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso" title="Ver/editar alunos liberados">${icon('users')}</button>` : ''}
           <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
           <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
@@ -1494,6 +1619,7 @@
   function onModerationClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
+    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
     const id = btn.dataset.id;
     if (btn.dataset.action === 'download') downloadPost(id, btn);
     if (btn.dataset.action === 'access') openAccessModal(id);
@@ -1556,6 +1682,34 @@
     } else {
       if (uploadLead) uploadLead.textContent = 'Envie um arquivo, um link, ou ambos. Após aprovação da administração, o material ficará visível no site.';
       if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
+    }
+
+    const idBox = $('#visitor-identity-box');
+    const savedHint = $('#visitor-identity-saved-hint');
+    const idFieldsWrap = $('#visitor-identity-fields');
+    if (state.user && idBox) {
+      idBox.hidden = true;
+    } else if (idBox) {
+      const saved = getSavedVisitorIdentity();
+      if (saved && saved.email) {
+        if (form.elements.visitor_email) form.elements.visitor_email.value = saved.email || '';
+        if (form.elements.visitor_name) form.elements.visitor_name.value = saved.full_name || '';
+        if (form.elements.visitor_whatsapp) form.elements.visitor_whatsapp.value = saved.whatsapp || '';
+        if (form.elements.visitor_course) form.elements.visitor_course.value = saved.course || '';
+        if (form.elements.visitor_classroom) form.elements.visitor_classroom.value = saved.classroom || '';
+        if (savedHint) {
+          savedHint.hidden = false;
+          savedHint.innerHTML = `Identificação já registrada para <strong>${esc(saved.email)}</strong>. <button type="button" class="btn btn-sm" id="edit-visitor-id-btn" style="margin-left:.4rem;">Editar dados</button>`;
+        }
+        if (idFieldsWrap) idFieldsWrap.hidden = true;
+        const editBtn = $('#edit-visitor-id-btn');
+        if (editBtn && idFieldsWrap) {
+          editBtn.addEventListener('click', () => {
+            idFieldsWrap.hidden = false;
+            editBtn.hidden = true;
+          });
+        }
+      }
     }
 
     const privBox = $('#private-users-box');
@@ -1689,6 +1843,19 @@
     const file = (form.elements.file.files && form.elements.file.files[0]) || null;
     const cover = (form.elements.cover.files && form.elements.cover.files[0]) || null;
 
+    const studentName = form.elements.student_name ? form.elements.student_name.value.trim() : '';
+    const teacherName = form.elements.teacher_name ? form.elements.teacher_name.value.trim() : '';
+    const courseName = form.elements.course_name ? form.elements.course_name.value.trim() : '';
+    const workDate = form.elements.work_date ? form.elements.work_date.value.trim() : '';
+    const materialsUsed = form.elements.materials_used ? form.elements.materials_used.value.trim() : '';
+    const academicNotes = form.elements.academic_notes ? form.elements.academic_notes.value.trim() : '';
+
+    const visitorEmail = form.elements.visitor_email ? form.elements.visitor_email.value.trim().toLowerCase() : '';
+    const visitorName = form.elements.visitor_name ? form.elements.visitor_name.value.trim() : '';
+    const visitorWhatsapp = form.elements.visitor_whatsapp ? form.elements.visitor_whatsapp.value.trim() : '';
+    const visitorCourse = form.elements.visitor_course ? form.elements.visitor_course.value.trim() : '';
+    const visitorClassroom = form.elements.visitor_classroom ? form.elements.visitor_classroom.value.trim() : '';
+
     if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
     const link = rawLink ? safeUrl(rawLink) : null;
     if (rawLink && !link) return fail('Digite um link válido, começando com http:// ou https://.');
@@ -1720,9 +1887,13 @@
       const filePath = file ? await upload(file, '') : null;
       const coverPath = cover ? await upload(cover, 'capa-') : null;
 
+      const resolvedAuthor = state.user
+        ? (state.profile?.name || 'Colaborador')
+        : (visitorName || studentName || 'Visitante');
+
       const payload = {
         user_id: state.user ? state.user.id : null,
-        author_name: state.user ? (state.profile?.name || 'Colaborador') : 'Visitante',
+        author_name: resolvedAuthor,
         title,
         description,
         category,
@@ -1732,12 +1903,35 @@
         file_name: file ? file.name : null,
         file_size: file ? file.size : null,
         cover_path: coverPath,
+        student_name: studentName || null,
+        teacher_name: teacherName || null,
+        course_name: courseName || null,
+        work_date: workDate || null,
+        materials_used: materialsUsed || null,
+        academic_notes: academicNotes || null,
       };
       if (!isAdmin()) payload.status = 'pending';
 
       const { data: inserted, error } = await sb.from('posts').insert(payload).select('id').single();
       if (error || !inserted) {
         throw new Error(`Banco de dados: ${formatSupabaseError(error)}`);
+      }
+
+      if (!state.user && visitorEmail && visitorEmail.includes('@')) {
+        await sb.rpc('upsert_visitor_identity', {
+          p_email: visitorEmail,
+          p_full_name: visitorName || studentName || null,
+          p_whatsapp: visitorWhatsapp || null,
+          p_course: visitorCourse || courseName || null,
+          p_classroom: visitorClassroom || null,
+        });
+        saveVisitorIdentityLocally({
+          email: visitorEmail,
+          full_name: visitorName || studentName || '',
+          whatsapp: visitorWhatsapp,
+          course: visitorCourse || courseName || '',
+          classroom: visitorClassroom,
+        });
       }
 
       if (state.user && visibility === 'private' && uploadSelectedUsers.size > 0) {
