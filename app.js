@@ -1,7 +1,7 @@
 // =====================================================
 //  BLOG LETRAS CAMPUS III — lógica do site
 //  Modo público temporário (sem login obrigatório),
-//  mural de avisos, listagem, moderação, envio e TCC.
+//  entrada ADM, mural de avisos, listagem, moderação, envio e TCC.
 // =====================================================
 (() => {
   'use strict';
@@ -313,7 +313,7 @@
     });
   }
 
-  // ---------- Login / cadastro (mantido apenas para admins que queiram entrar) ----------
+  // ---------- Login ADM / Sair ----------
   $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
     const which = tab.dataset.tab;
     $$('.tab').forEach((t) => {
@@ -376,6 +376,10 @@
   }
 
   const logoutBtn = $('#logout-btn');
+  function syncAuthActionButton() {
+    if (!logoutBtn) return;
+    logoutBtn.textContent = state.user ? 'Sair' : 'Entrar ADM';
+  }
   if (logoutBtn) {
     logoutBtn.addEventListener('click', async () => {
       if (state.user) {
@@ -472,6 +476,7 @@
       if (userNameEl) userNameEl.textContent = 'Visitante';
       const adminBadge = $('#admin-badge');
       if (adminBadge) adminBadge.hidden = true;
+      syncAuthActionButton();
       updateAdminNav();
       showScreen('app');
       if (!location.hash || location.hash === '#') {
@@ -481,8 +486,9 @@
       return;
     }
 
-    if (currentUserId === session.user.id && state.user) {
+    if (currentUserId === session.user.id && state.user && state.profile) {
       state.user = session.user;
+      syncAuthActionButton();
       return;
     }
 
@@ -499,6 +505,7 @@
     if (userNameEl) userNameEl.textContent = state.profile.name || session.user.email;
     const adminBadge = $('#admin-badge');
     if (adminBadge) adminBadge.hidden = !isAdmin();
+    syncAuthActionButton();
     updateAdminNav();
 
     if (isAdmin()) {
@@ -522,7 +529,6 @@
     });
   });
 
-  // Garante abertura imediata mesmo se onAuthStateChange demorar
   setTimeout(() => {
     if (screens.splash && !screens.splash.hidden) {
       sb.auth.getSession().then(({ data }) => handleSession(data?.session || null));
@@ -881,7 +887,7 @@
 
   async function saveNotice(e) {
     e.preventDefault();
-    if (!isAdmin()) return toast('Apenas os administradores podem mexer no mural.', 'error');
+    if (!isAdmin() || !state.user) return toast('Apenas os administradores podem mexer no mural.', 'error');
     const form = e.currentTarget;
     setError(form, '');
 
@@ -1552,7 +1558,6 @@
       if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
     }
 
-    // Em modo público sem login, oculta opções de privado para evitar confusão
     const privBox = $('#private-users-box');
     const usersListEl = $('#up-users-list');
     const userSearchEl = $('#up-user-search');
@@ -1753,13 +1758,18 @@
       return fail(`Não foi possível publicar (${formatSupabaseError(err)}).`);
     }
 
+    setBusy(btn, false);
+
     if (isAdmin()) {
       state.loaded = false;
       toast('Material publicado!', 'success');
-      location.hash = `#/${category}`;
+      const targetHash = `#/${category}`;
+      if (location.hash === targetHash) route();
+      else location.hash = targetHash;
     } else {
       toast('Enviado para análise! Um administrador irá revisar antes de publicar.', 'success');
-      location.hash = '#/home';
+      if (location.hash === '#/home') route();
+      else location.hash = '#/home';
     }
   }
 
