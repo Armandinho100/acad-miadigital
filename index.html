@@ -72,7 +72,7 @@
     </div>
   </section>
 
-  <!-- Tela de login / cadastro -->
+  <!-- Tela de login / acesso administrativo -->
   <section id="auth-view" class="auth" hidden>
     <div class="auth-card">
       <div class="auth-brand">
@@ -81,18 +81,18 @@
         </span>
         <span class="brand-kicker">Campus III · Letras</span>
         <h1 data-site-name>Blog letras campus III</h1>
-        <p class="hint">Espaço acadêmico da turma. Entre ou solicite acesso.</p>
+        <p class="hint">Área de acesso para administradores e colaboradores.</p>
       </div>
 
       <div class="tabs" role="tablist">
-        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar</button>
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar ADM</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="register">Solicitar acesso</button>
       </div>
 
       <form id="form-login" novalidate>
         <label class="field">
           <span>E-mail</span>
-          <input name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+          <input name="email" type="email" autocomplete="email" required placeholder="voce@servidor.uepb.edu.br">
         </label>
         <label class="field">
           <span>Senha</span>
@@ -104,6 +104,7 @@
         </label>
         <p class="form-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <a href="#/home" id="back-to-site-link" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
       </form>
 
       <form id="form-register" hidden novalidate>
@@ -133,7 +134,7 @@
     </div>
   </section>
 
-  <!-- Aplicação (visível apenas para usuários aprovados) -->
+  <!-- Aplicação -->
   <div id="app" hidden>
     <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
@@ -148,13 +149,13 @@
         </span>
       </a>
 
-        <!-- Busca global (filtra os materiais da página atual) -->
-        <div class="nav-search" role="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
-          </svg>
-          <input id="global-q" type="search" placeholder="Buscar materiais…" autocomplete="off" aria-label="Buscar materiais por título, descrição ou autor">
-        </div>
+      <!-- Busca global (filtra os materiais da página atual) -->
+      <div class="nav-search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="global-q" type="search" placeholder="Buscar materiais…" autocomplete="off" aria-label="Buscar materiais por título, descrição ou autor">
+      </div>
 
       <div class="top-actions">
         <div class="user-chip" id="user-chip">
@@ -168,7 +169,7 @@
           </svg>
         </button>
 
-        <button type="button" class="icon-btn" id="logout-btn" aria-label="Sair" title="Sair da conta">
+        <button type="button" class="icon-btn" id="logout-btn" aria-label="Entrar ADM" title="Entrar como administrador">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
             <path d="M16 17l5-5-5-5"/>
@@ -182,6 +183,7 @@
           </svg>
         </button>
       </div>
+
       <nav id="nav" class="nav" aria-label="Principal">
         <a href="#/home" data-route="home">Home</a>
         <a href="#/pesquisa" data-route="pesquisa">Pesquisa</a>
@@ -431,7 +433,7 @@
               <input type="radio" name="visibility" value="public" checked>
               <div>
                 <strong>Público</strong>
-                <small>Todos os alunos aprovados podem ver e baixar</small>
+                <small>Todos os visitantes e alunos podem ver e baixar após aprovação</small>
               </div>
             </label>
             <label class="vis-option">
@@ -521,11 +523,10 @@
 
         <h3>Como usar</h3>
         <ul>
-          <li>Solicite seu cadastro na tela inicial e aguarde a aprovação de um administrador.</li>
-          <li>Após aprovado, navegue pelas categorias no topo ou use a busca para encontrar qualquer material.</li>
+          <li>Navegue livremente pelas categorias no topo ou use a busca para encontrar qualquer material.</li>
           <li>Use o botão flutuante <strong>Enviar</strong> no canto inferior direito para publicar um arquivo, um link externo ou ambos.</li>
-          <li>Você pode escolher se o material será <strong>Público</strong> (para toda a turma) ou <strong>Privado</strong> (apenas para você, admins e colegas selecionados).</li>
-          <li>Todos os envios passam por aprovação dos administradores antes de aparecerem no site.</li>
+          <li>Os envios passam pela aprovação dos administradores antes de aparecerem no site.</li>
+          <li>Administradores podem clicar em <strong>Entrar ADM</strong> no topo para acessar moderação, mural e diretório de integrantes.</li>
         </ul>
 
         <h3>Boas práticas</h3>
