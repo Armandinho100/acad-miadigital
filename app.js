@@ -5,8 +5,9 @@
 (function () {
   'use strict';
 
-  var SUPABASE_URL = 'https://qzuciaabqfvopuejghri.supabase.co';
-  var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF6dWNpYWFicWZ2b3B1ZWpnaHJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MTk0ODksImV4cCI6MjA5MjA5NTQ4OX0.8qRrbY7H38cE8wL3H7YByL8h27g658N73c8r41gR0v8';
+  var cfg = window.APP_CONFIG || {};
+  var SUPABASE_URL = cfg.SUPABASE_URL || 'https://qzuciaabqfvopuejghri.supabase.co';
+  var SUPABASE_ANON_KEY = cfg.SUPABASE_KEY || cfg.SUPABASE_ANON_KEY || 'sb_publishable_M6U5YPVrqnXU7bhEaqNBRw_DF9nrVgW';
 
   var BUCKET = 'materials';
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
