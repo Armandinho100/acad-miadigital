@@ -1,108 +1,203 @@
 <!doctype html>
 <html lang="pt-BR" data-theme="dark">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07080c">
   <title>Blog letras campus III</title>
-  <meta name="description" content="Acervo acadêmico e cultural de Letras Campus III — Pesquisa, Extensão, Estágio, TCC, Enade, Eventos, Publicações e Jogos." />
-  <meta name="theme-color" content="#07080c" />
-  <link rel="icon" type="image/jpeg" href="https://i.ibb.co/Z6fW3Y6V/images.jpg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
   <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('blog_theme');
-        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-      } catch (e) {}
-    })();
+    try {
+      const t = localStorage.getItem('blc3-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch (_) {}
   </script>
+  <link rel="icon" type="image/jpeg" href="academia_digital.jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip-link" href="#view">Pular para o conteúdo</a>
+  <a href="#view" class="skip-link">Pular para o conteúdo</a>
 
-  <div id="splash" class="splash" role="status" aria-live="polite">
-    <div class="logo" aria-hidden="true"><img src="https://i.ibb.co/Z6fW3Y6V/images.jpg" alt="" /></div>
+  <noscript>
+    <p style="padding:2rem;text-align:center">Este site precisa de JavaScript ativado.</p>
+  </noscript>
+
+  <div id="splash" class="splash" aria-label="Carregando">
     <div class="spinner" aria-hidden="true"></div>
-    <p>Carregando acervo...</p>
+    <p>Carregando…</p>
   </div>
 
-  <!-- Login / cadastro de colaborador e ADM -->
-  <section id="auth-screen" class="auth-wrap" hidden aria-labelledby="auth-heading">
+  <!-- Aviso caso config.js ainda não tenha sido preenchido -->
+  <section id="setup-warning" class="auth-wrap" hidden>
     <div class="auth-card">
       <div class="auth-brand">
-        <div class="logo" aria-hidden="true"><img src="https://i.ibb.co/Z6fW3Y6V/images.jpg" alt="" /></div>
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
         <div>
-          <h1 id="auth-heading">Blog letras campus III</h1>
-          <p>Acesso de colaboradores e administração</p>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
         </div>
       </div>
+      <h2>Configuração pendente</h2>
+      <p class="lead" style="margin-top:.6rem">
+        Abra o arquivo <code>config.js</code> e cole o <strong>Project URL</strong> e a chave
+        <strong>anon public</strong> do seu projeto no Supabase.
+      </p>
+      <p class="hint" style="margin-top:1rem">
+        O passo a passo completo está no arquivo <code>README.md</code>.
+      </p>
+    </div>
+  </section>
 
-      <div class="tabs" role="tablist" aria-label="Acesso">
-        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="signup">Solicitar acesso</button>
+  <!-- Tela de conta aguardando aprovação de um administrador -->
+  <section id="pending-view" class="auth-wrap" hidden>
+    <div class="auth-card" style="text-align:center">
+      <div class="auth-brand" style="justify-content:center;text-align:left">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <div>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
+        </div>
       </div>
-
-      <form id="login-form" novalidate>
-        <div class="field">
-          <label for="login-email">E-mail institucional ou cadastrado</label>
-          <input id="login-email" type="email" autocomplete="email" required placeholder="seu.email@uepb.edu.br" />
-        </div>
-        <div class="field">
-          <label for="login-password">Senha</label>
-          <input id="login-password" type="password" autocomplete="current-password" required placeholder="••••••••" />
-        </div>
-        <label class="check">
-          <input id="remember-me" type="checkbox" checked />
-          <span>Manter sessão conectada neste dispositivo</span>
-        </label>
-        <p id="login-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="login-submit">Entrar</button>
-      </form>
-
-      <form id="signup-form" hidden novalidate>
-        <div class="field">
-          <label for="signup-name">Nome completo</label>
-          <input id="signup-name" type="text" autocomplete="name" required placeholder="Ex.: Maria Silva" />
-        </div>
-        <div class="field">
-          <label for="signup-email">E-mail</label>
-          <input id="signup-email" type="email" autocomplete="email" required placeholder="seu.email@uepb.edu.br" />
-        </div>
-        <div class="field">
-          <label for="signup-whatsapp">WhatsApp (opcional)</label>
-          <input id="signup-whatsapp" type="tel" autocomplete="tel" placeholder="(83) 99999-9999" />
-        </div>
-        <div class="field">
-          <label for="signup-password">Criar senha</label>
-          <input id="signup-password" type="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo 6 caracteres" />
-        </div>
-        <p id="signup-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="signup-submit">Enviar solicitação</button>
-      </form>
-
-      <div style="margin-top: 1rem; text-align: center;">
-        <a href="#/home" id="back-to-blog" class="btn btn-sm">Voltar ao acervo público</a>
+      <h2>Cadastro em análise</h2>
+      <p class="lead" style="margin-top:.75rem">
+        Olá, <strong id="pending-user-name">aluno</strong>! Sua solicitação de acesso foi recebida.
+      </p>
+      <p class="hint" style="margin-top:.75rem;line-height:1.6">
+        Um administrador precisa aprovar sua entrada antes que você possa acessar recursos restritos no site.
+        Esta tela verifica a aprovação automaticamente.
+      </p>
+      <div class="form-actions" style="justify-content:center;margin-top:1.5rem">
+        <button type="button" id="pending-refresh-btn" class="btn btn-primary">Verificar aprovação</button>
+        <button type="button" id="pending-logout-btn" class="btn">Sair</button>
       </div>
     </div>
   </section>
 
-  <!-- Aplicação principal -->
+  <!-- Tela de login / acesso administrativo -->
+  <section id="auth-view" class="auth-wrap" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <div>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
+          <p>Área de acesso para administradores e colaboradores.</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar ADM</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="register">Solicitar acesso</button>
+      </div>
+
+      <form id="form-login" novalidate>
+        <label class="field">
+          <span>E-mail</span>
+          <input name="email" type="email" autocomplete="email" required placeholder="voce@servidor.uepb.edu.br">
+        </label>
+        <label class="field">
+          <span>Senha</span>
+          <input name="password" type="password" autocomplete="current-password" required placeholder="••••••••">
+        </label>
+        <label class="check">
+          <input type="checkbox" class="toggle-pass">
+          <span>Mostrar senha</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+        <a href="#/home" id="back-to-site-link" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
+      </form>
+
+      <form id="form-register" hidden novalidate>
+        <label class="field">
+          <span>Seu nome completo</span>
+          <input name="name" type="text" autocomplete="name" required maxlength="60" placeholder="Como seu nome aparece nas postagens">
+        </label>
+        <label class="field">
+          <span>E-mail</span>
+          <input name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
+        </label>
+        <label class="field">
+          <span>Celular / WhatsApp <small>(com DDD)</small></span>
+          <input name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="(98) 99999-9999">
+        </label>
+        <label class="field">
+          <span>Senha <small>(mínimo 8 caracteres)</small></span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="••••••••">
+        </label>
+        <label class="check">
+          <input type="checkbox" class="toggle-pass">
+          <span>Mostrar senha</span>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Solicitar cadastro</button>
+        <a href="#/home" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
+      </form>
+    </div>
+  </section>
+
+  <!-- Aplicação -->
   <div id="app" hidden>
-    <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
 
     <header class="topbar">
-      <a class="brand" href="#/home">
-        <div class="logo" aria-hidden="true"><img src="https://i.ibb.co/Z6fW3Y6V/images.jpg" alt="" /></div>
-        <div class="brand-text">
+      <a href="#/home" class="brand">
+        <span class="logo">
+          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
+        </span>
+        <span class="brand-text">
           <span class="brand-sub">Campus III · Letras</span>
-          <span class="brand-title">Blog letras campus III</span>
-        </div>
+          <span class="brand-title" data-site-name>Blog letras campus III</span>
+        </span>
       </a>
 
-      <nav id="main-nav" class="nav" aria-label="Navegação principal">
+      <!-- Busca global (filtra os materiais da página atual) -->
+      <div class="nav-search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="global-q" type="search" placeholder="Buscar materiais…" autocomplete="off" aria-label="Buscar materiais por título, descrição ou autor">
+      </div>
+
+      <div class="top-actions">
+        <div class="user-chip" id="user-chip">
+          <span id="user-name"></span>
+          <span id="admin-badge" class="badge-admin" hidden>Admin</span>
+        </div>
+
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Alternar tema" title="Alternar tema claro/escuro">
+          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
+          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn" id="logout-btn" aria-label="Entrar ADM" title="Entrar como administrador">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <path d="M16 17l5-5-5-5"/>
+            <path d="M21 12H9"/>
+          </svg>
+        </button>
+
+        <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav id="nav" class="nav" aria-label="Principal">
         <a href="#/home" data-route="home">Home</a>
         <a href="#/pesquisa" data-route="pesquisa">Pesquisa</a>
         <a href="#/extensao" data-route="extensao">Extensão</a>
@@ -113,117 +208,416 @@
         <a href="#/publicacoes" data-route="publicacoes">Publicações</a>
         <a href="#/jogos" data-route="jogos">Jogos</a>
         <a href="#/sobre" data-route="sobre">Sobre</a>
-        <a href="#/integrantes" data-route="integrantes" class="nav-adm-link" id="nav-integrantes" hidden>
-          Integrantes <span class="nav-adm-tag">ADM</span>
+        <a href="#/integrantes" data-route="integrantes" id="nav-members" class="nav-members" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          Integrantes
         </a>
-        <a href="#/moderacao" data-route="moderacao" class="nav-adm-link" id="nav-moderacao" hidden>
-          Moderação <span id="pending-badge" class="badge-count" hidden>0</span> <span class="nav-adm-tag">ADM</span>
+        <a href="#/moderacao" data-route="moderacao" id="nav-mod" class="nav-mod" hidden>
+          Moderação <span id="mod-badge" class="badge-count" hidden>0</span>
         </a>
       </nav>
-
-      <div class="nav-search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="global-search" type="search" placeholder="Buscar materiais..." aria-label="Buscar materiais em todo o acervo" />
-      </div>
-
-      <div class="top-actions">
-        <div id="user-chip" class="user-chip" hidden>
-          <span id="user-name"></span>
-          <span id="admin-badge" class="badge-admin" hidden>ADMIN</span>
-        </div>
-
-        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Alternar tema claro ou escuro" title="Alternar tema">
-          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
-          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-        </button>
-
-        <button type="button" id="auth-btn" class="icon-btn" aria-label="Entrar na área administrativa" title="Entrar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
-        </button>
-
-        <button type="button" id="logout-btn" class="icon-btn" hidden aria-label="Sair da conta" title="Sair">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-        </button>
-
-        <button type="button" id="menu-toggle" class="icon-btn menu-btn" aria-label="Abrir menu de navegação" aria-expanded="false" aria-controls="main-nav">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-      </div>
     </header>
 
     <main id="view" class="container" tabindex="-1"></main>
 
-    <footer class="footer">
-      <p>Blog letras campus III · Acervo acadêmico e cultural · UEPB</p>
-    </footer>
-
-    <!-- Botões flutuantes -->
-    <div class="fab-stack">
-      <a href="#/enviar" id="fab-enviar" class="fab fab-primary" aria-label="Enviar material">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    <!-- Botões flutuantes (FAB) -->
+    <div class="fab-stack" aria-label="Ações rápidas">
+      <a href="#/enviar" id="fab-upload" class="fab fab-primary" aria-label="Enviar material" title="Enviar material">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
         <span class="fab-label">Enviar</span>
       </a>
       <button type="button" id="fab-top" class="fab fab-top" aria-label="Voltar ao topo" title="Voltar ao topo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m18 15-6-6-6 6"/>
+        </svg>
       </button>
     </div>
+
+    <footer class="footer">
+      <p>© <span id="year"></span> <span data-site-name>Blog letras campus III</span> · Letras · Campus III</p>
+    </footer>
   </div>
 
-  <!-- Modal de identificação do visitante ao enviar material -->
-  <dialog id="visitor-modal" class="modal" aria-labelledby="visitor-modal-title">
+  <!-- Modal para gerenciar acesso de materiais privados -->
+  <dialog id="access-modal" class="modal">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="visitor-modal-title">Identificação para envio</h3>
-        <button type="button" id="visitor-modal-close" class="icon-btn" aria-label="Fechar">✕</button>
+        <h3 id="access-modal-title">Gerenciar acesso</h3>
+        <button type="button" class="icon-btn" id="close-access-modal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
       </div>
-      <p class="lead" style="font-size: .9rem; margin-bottom: 1rem;">
-        Informe seu nome completo e e-mail ou WhatsApp para acompanhar sua submissão.
-      </p>
-      <form id="visitor-form" novalidate>
-        <div class="field">
-          <label for="v-name">Nome completo *</label>
-          <input id="v-name" type="text" required placeholder="Seu nome" />
-        </div>
-        <div class="field">
-          <label for="v-email">E-mail</label>
-          <input id="v-email" type="email" placeholder="voce@exemplo.com" />
-        </div>
-        <div class="field">
-          <label for="v-whatsapp">WhatsApp</label>
-          <input id="v-whatsapp" type="tel" placeholder="(83) 99999-9999" />
-        </div>
-        <p id="visitor-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block">Continuar envio</button>
-      </form>
-    </div>
-  </dialog>
-
-  <!-- Modal Lightbox: Visualizador de Imagem e Detalhes do Arquivo no Site -->
-  <dialog id="image-viewer-modal" class="modal modal-viewer" aria-labelledby="viewer-title">
-    <div class="viewer-card">
-      <div class="viewer-head">
-        <div>
-          <span id="viewer-badge" class="viewer-cat-tag"></span>
-          <h3 id="viewer-title">Visualização do material</h3>
-        </div>
-        <div class="viewer-head-actions">
-          <a id="viewer-download-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary">Abrir / Baixar original</a>
-          <button type="button" id="viewer-close-btn" class="icon-btn" aria-label="Fechar visualizador">✕</button>
-        </div>
+      <p class="hint" style="margin-bottom:.85rem">Selecione quais alunos podem visualizar e baixar este material.</p>
+      <div class="field" style="margin-bottom:.75rem">
+        <input id="access-search" type="search" placeholder="Filtrar aluno por nome…">
       </div>
-
-      <div class="viewer-body">
-        <div class="viewer-stage">
-          <img id="viewer-img" src="" alt="" />
-        </div>
-        <aside class="viewer-info" id="viewer-info"></aside>
+      <div id="access-users-list" class="users-checklist"></div>
+      <div class="form-actions" style="margin-top:1rem">
+        <button type="button" class="btn" id="cancel-access-btn">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="save-access-btn">Salvar permissões</button>
       </div>
     </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- Modelos das páginas -->
+  <template id="tpl-list">
+    <section class="page">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow" id="list-eyebrow"></p>
+          <h2 id="list-title"></h2>
+          <p class="lead" id="list-sub"></p>
+        </div>
+      </header>
+
+      <!-- Mural de Avisos (exibido apenas na aba Home) -->
+      <section id="board-section" class="board" hidden>
+        <div class="board-head">
+          <div class="board-title-wrap">
+            <span class="board-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v4M4.9 4.9l2.8 2.8M19.1 4.9l-2.8 2.8"/>
+                <path d="M9 18h6M10 21h4"/>
+                <path d="M12 7a5 5 0 0 1 3.5 8.5c-.6.6-1 1.3-1.1 2.1H9.6c-.1-.8-.5-1.5-1.1-2.1A5 5 0 0 1 12 7z"/>
+              </svg>
+            </span>
+            <div>
+              <h3>Mural de Avisos</h3>
+              <p class="board-sub">Comunicados e recados importantes publicados pela administração.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="new-notice-btn" hidden>+ Novo aviso</button>
+        </div>
+
+        <form id="notice-form" class="notice-form" hidden novalidate>
+          <h4 id="notice-form-title">Novo aviso no mural</h4>
+          <input type="hidden" name="id">
+          <label class="field">
+            <span>Título do aviso</span>
+            <input name="title" type="text" required maxlength="100" placeholder="Ex.: Entrega da atividade final ou link da reunião">
+          </label>
+          <label class="field">
+            <span>Mensagem</span>
+            <textarea name="content" rows="3" required maxlength="1500" placeholder="Escreva os detalhes do comunicado para a turma..."></textarea>
+          </label>
+          <label class="field">
+            <span>Link opcional <small>(ex.: reunião, formulário ou documento)</small></span>
+            <input name="link" type="url" placeholder="https://...">
+          </label>
+          <label class="check">
+            <input type="checkbox" name="pinned">
+            <span>Fixar este aviso no topo do mural</span>
+          </label>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm" id="cancel-notice-btn">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm">Salvar aviso</button>
+          </div>
+        </form>
+
+        <div id="notices-list" class="notices-list"></div>
+        <div id="notices-more-wrap" class="notices-more-wrap" hidden>
+          <button type="button" class="btn btn-sm" id="notices-more-btn">Ver mais avisos</button>
+        </div>
+      </section>
+
+      <!-- Atalhos para as categorias (exibidos apenas na Home) -->
+      <nav id="shortcuts" class="shortcuts" aria-label="Atalhos das categorias" hidden></nav>
+
+      <!-- Contagem e ordenação (a busca fica no topo do site) -->
+      <div class="list-head">
+        <p class="count" id="count" hidden></p>
+        <select id="sort" aria-label="Ordenar por">
+          <option value="recent">Mais recentes</option>
+          <option value="old">Mais antigos</option>
+          <option value="az">A – Z</option>
+        </select>
+      </div>
+
+      <div class="grid" id="grid"></div>
+    </section>
+  </template>
+
+  <!-- Pasta / Diretório de Integrantes (apenas Admins) -->
+  <template id="tpl-members">
+    <section class="page">
+      <div class="folder-shell">
+        <div class="folder-tab" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Pasta Administrativa · Campus III</span>
+        </div>
+
+        <div class="folder-body">
+          <header class="page-head">
+            <div>
+              <p class="eyebrow">Diretório de Contatos</p>
+              <h2>Integrantes do site</h2>
+              <p class="lead">Acesso rápido aos dados de contato (celular e e-mail) de todos os alunos, fichas de acesso e administradores cadastrados.</p>
+            </div>
+          </header>
+
+          <div class="stats-row" id="members-stats"></div>
+
+          <div class="category-pills" id="members-filter-pills" role="tablist" aria-label="Filtrar integrantes">
+            <button type="button" class="pill-btn active" data-mfilter="all">Todos</button>
+            <button type="button" class="pill-btn" data-mfilter="admin">Administradores</button>
+            <button type="button" class="pill-btn" data-mfilter="approved">Alunos aprovados</button>
+            <button type="button" class="pill-btn" data-mfilter="pending">Aguardando aprovação</button>
+            <button type="button" class="pill-btn" data-mfilter="visitors">Fichas de acesso</button>
+          </div>
+
+          <div class="toolbar">
+            <div class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+              </svg>
+              <input id="members-q" type="search" placeholder="Buscar integrante por nome, e-mail, curso ou celular…" autocomplete="off">
+            </div>
+            <select id="members-sort" aria-label="Ordenar integrantes">
+              <option value="az">Nome (A – Z)</option>
+              <option value="recent">Mais recentes</option>
+              <option value="role">Admins primeiro</option>
+            </select>
+          </div>
+
+          <p class="count" id="members-count" hidden></p>
+          <div class="members-grid" id="members-grid"></div>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <template id="tpl-moderation">
+    <section class="page">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Administração</p>
+          <h2>Moderação do site</h2>
+          <p class="lead">Aprove solicitações de entrada de novos alunos e revise os materiais enviados antes de irem ao ar.</p>
+        </div>
+      </header>
+
+      <section class="panel" style="margin-bottom:2rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
+          <div>
+            <h3>Solicitações de acesso de alunos</h3>
+            <p class="hint">Alunos aprovados podem acessar materiais privados compartilhados com eles.</p>
+          </div>
+          <span class="count" id="users-mod-count" style="margin:0"></span>
+        </div>
+        <div id="pending-users-list" class="pending-users-list"></div>
+      </section>
+
+      <h3 style="margin-bottom:.75rem">Materiais aguardando aprovação</h3>
+      <p class="count" id="mod-count" hidden></p>
+      <div class="grid" id="mod-grid"></div>
+    </section>
+  </template>
+
+  <template id="tpl-upload">
+    <section class="page narrow">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Contribuir</p>
+          <h2>Enviar material</h2>
+          <p class="lead" id="upload-lead">Publique um arquivo, um link, ou ambos.</p>
+        </div>
+      </header>
+
+      <form id="form-upload" class="panel" novalidate>
+        <label class="field">
+          <span>Categoria</span>
+          <select id="up-category" name="category" required></select>
+        </label>
+
+        <div class="field">
+          <span>Visibilidade</span>
+          <div class="visibility-group" role="radiogroup" aria-label="Visibilidade do material">
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="public" checked>
+              <div>
+                <strong>Público</strong>
+                <small>Todos os visitantes e alunos podem ver e baixar após aprovação</small>
+              </div>
+            </label>
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="private">
+              <div>
+                <strong>Privado</strong>
+                <small>Apenas você, admins e alunos que você liberar</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div id="private-users-box" class="field private-box" hidden>
+          <span>Quem pode acessar este material privado?</span>
+          <small style="margin-bottom:.4rem">Você e os administradores já têm acesso automático.</small>
+          <input id="up-user-search" type="search" placeholder="Buscar colega por nome…" style="margin-bottom:.5rem">
+          <div id="up-users-list" class="users-checklist"></div>
+        </div>
+
+        <label class="field">
+          <span>Título</span>
+          <input name="title" type="text" required maxlength="80" placeholder="Ex.: Relatório de Estágio, Simulado Enade, Projeto de Pesquisa…">
+        </label>
+
+        <label class="field">
+          <span>Descrição <small id="desc-count">0/1000</small></span>
+          <textarea name="description" rows="4" maxlength="1000" placeholder="Explique do que se trata, como usar ou o que há no arquivo."></textarea>
+        </label>
+
+        <label class="field">
+          <span>Link <small>(opcional)</small></span>
+          <input name="link" type="url" placeholder="https://...">
+          <small class="hint" id="link-hint"></small>
+        </label>
+
+        <div class="field">
+          <label for="up-file"><span>Arquivo <small>(opcional)</small></span></label>
+          <input id="up-file" name="file" type="file" class="file-input"
+                 accept=".pdf,.zip,.rar,.7z,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mp3">
+          <div id="file-preview" class="file-preview" hidden>
+            <span id="file-preview-text"></span>
+            <button type="button" class="btn btn-sm btn-icon-only" id="clear-file-btn" aria-label="Remover arquivo" title="Remover arquivo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+          <small class="hint">Até 25 MB. Tipos aceitos: PDF, ZIP, RAR, 7Z, DOC(X), PPT(X), XLS(X), TXT, imagens, MP4, WEBM e MP3.</small>
+        </div>
+
+        <div class="field">
+          <label for="up-cover"><span>Imagem de capa <small>(opcional)</small></span></label>
+          <input id="up-cover" name="cover" type="file" class="file-input" accept="image/png,image/jpeg,image/webp,image/gif">
+          <div id="cover-preview-wrap" class="cover-preview" hidden>
+            <img id="cover-preview-img" src="" alt="Pré-visualização da capa">
+            <button type="button" class="btn btn-sm btn-danger" id="clear-cover-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12"/>
+              </svg>
+              Remover capa
+            </button>
+          </div>
+          <small class="hint">PNG, JPG, WEBP ou GIF, até 5 MB.</small>
+        </div>
+
+        <fieldset class="catalog-fieldset">
+          <legend>Ficha de catalogação acadêmica <small>(opcional)</small></legend>
+          <div class="field-grid-2">
+            <label class="field">
+              <span>Aluno(a) / Autor(a)</span>
+              <input name="student_name" type="text" maxlength="100" placeholder="Nome do autor do trabalho">
+            </label>
+            <label class="field">
+              <span>Professora / Orientadora</span>
+              <input name="teacher_name" type="text" maxlength="100" placeholder="Nome do docente">
+            </label>
+          </div>
+          <div class="field-grid-2">
+            <label class="field">
+              <span>Curso específico / Disciplina</span>
+              <input name="course_name" type="text" maxlength="100" placeholder="Ex.: Letras Português, Literatura Brasileira…">
+            </label>
+            <label class="field">
+              <span>Data / Semestre de criação</span>
+              <input name="work_date" type="text" maxlength="40" placeholder="Ex.: 2026.1 ou 15/10/2026">
+            </label>
+          </div>
+          <label class="field">
+            <span>Material / Recursos utilizados</span>
+            <input name="materials_used" type="text" maxlength="200" placeholder="Ex.: Slides, bibliografia comentada, corpus textual…">
+          </label>
+          <label class="field" style="margin-bottom:0">
+            <span>Observações acadêmicas</span>
+            <textarea name="academic_notes" rows="2" maxlength="500" placeholder="Informações adicionais sobre o trabalho"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset id="visitor-identity-box" class="catalog-fieldset">
+          <legend>Sua identificação rápida <small>(opcional, salva no navegador)</small></legend>
+          <p id="visitor-identity-saved-hint" class="hint" style="margin-bottom:.75rem" hidden></p>
+          <div id="visitor-identity-fields">
+            <div class="field-grid-2">
+              <label class="field">
+                <span>Seu nome</span>
+                <input name="visitor_name" type="text" maxlength="100" placeholder="Como devemos identificar você">
+              </label>
+              <label class="field">
+                <span>E-mail</span>
+                <input name="visitor_email" type="email" maxlength="120" placeholder="seuemail@exemplo.com">
+              </label>
+            </div>
+            <div class="field-grid-3">
+              <label class="field">
+                <span>WhatsApp</span>
+                <input name="visitor_whatsapp" type="tel" maxlength="20" placeholder="(98) 99999-9999">
+              </label>
+              <label class="field">
+                <span>Curso</span>
+                <input name="visitor_course" type="text" maxlength="80" placeholder="Ex.: Letras">
+              </label>
+              <label class="field" style="margin-bottom:0">
+                <span>Turma / Período</span>
+                <input name="visitor_classroom" type="text" maxlength="40" placeholder="Ex.: 4º período">
+              </label>
+            </div>
+          </div>
+        </fieldset>
+
+        <p class="form-error" id="upload-error" role="alert" hidden></p>
+
+        <div class="form-actions">
+          <a href="#/home" class="btn">Cancelar</a>
+          <button type="submit" class="btn btn-primary" id="upload-submit-btn">Publicar</button>
+        </div>
+      </form>
+    </section>
+  </template>
+
+  <template id="tpl-about">
+    <section class="page narrow">
+      <header class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Campus III · Letras</p>
+          <h2>Sobre o <span data-site-name>Blog letras campus III</span></h2>
+        </div>
+      </header>
+
+      <div class="panel prose">
+        <p>O <strong data-site-name>Blog letras campus III</strong> é um espaço acadêmico colaborativo para reunir pesquisa, extensão, estágio, materiais de TCC, Enade, eventos, publicações, jogos e outros arquivos compartilhados pelos estudantes.</p>
+
+        <h3>Como usar</h3>
+        <ul>
+          <li>Navegue livremente pelas categorias no topo ou use a busca para encontrar qualquer material.</li>
+          <li>Use o botão flutuante <strong>Enviar</strong> no canto inferior direito para publicar um arquivo, um link externo ou ambos.</li>
+          <li>Os envios passam pela aprovação dos administradores antes de aparecerem no site.</li>
+          <li>Administradores podem clicar em <strong>Entrar ADM</strong> no topo para acessar moderação, mural e diretório de integrantes.</li>
+        </ul>
+
+        <h3>Boas práticas</h3>
+        <ul>
+          <li>Escolha um título claro e descreva bem o conteúdo.</li>
+          <li>Respeite direitos autorais e publique apenas materiais que possam ser compartilhados.</li>
+          <li>Arquivos grandes (acima de 25 MB) devem ser publicados por meio de um link externo.</li>
+        </ul>
+      </div>
+    </section>
+  </template>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
