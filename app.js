@@ -1,6 +1,6 @@
 // =====================================================
 //  BLOG LETRAS CAMPUS III — lógica do site
-//  Modo público temporário, entrada ADM, mural de avisos,
+//  Modo público, entrada ADM, mural de avisos,
 //  listagem com catalogação expansível, moderação e integrantes.
 // =====================================================
 (() => {
@@ -335,7 +335,7 @@
     });
   }
 
-  // ---------- Login ADM / Sair ----------
+  // ---------- Login ADM / Solicitar Cadastro / Sair ----------
   $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
     const which = tab.dataset.tab;
     $$('.tab').forEach((t) => {
@@ -345,8 +345,14 @@
     });
     const fLogin = $('#form-login');
     const fReg = $('#form-register');
-    if (fLogin) fLogin.hidden = which !== 'login';
-    if (fReg) fReg.hidden = which !== 'register';
+    if (fLogin) {
+      fLogin.hidden = which !== 'login';
+      setError(fLogin, '');
+    }
+    if (fReg) {
+      fReg.hidden = which !== 'register';
+      setError(fReg, '');
+    }
   }));
 
   $$('.toggle-pass').forEach((cb) => cb.addEventListener('change', () => {
@@ -375,8 +381,10 @@
   function authMessage(error) {
     const m = ((error && error.message) || '').toLowerCase();
     if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
+    if (m.includes('already registered')) return 'Este e-mail já está cadastrado.';
     if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
     if (m.includes('valid email') || m.includes('invalid email')) return 'Digite um e-mail válido.';
+    if (m.includes('password')) return 'A senha precisa ter pelo menos 8 caracteres.';
     return 'Não foi possível concluir. Tente novamente.';
   }
 
@@ -397,10 +405,53 @@
     });
   }
 
+  const registerForm = $('#form-register');
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      setError(f, '');
+      const name = f.elements.name.value.trim();
+      const email = f.elements.email.value.trim();
+      const phone = f.elements.phone.value.trim();
+      const password = f.elements.password.value;
+
+      if (name.length < 2) return setError(f, 'Digite seu nome completo.');
+      if (!email || !email.includes('@')) return setError(f, 'Digite um e-mail válido.');
+      if (phone.replace(/\D/g, '').length < 10) return setError(f, 'Digite um celular/WhatsApp válido com DDD.');
+      if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
+
+      const btn = $('button[type="submit"]', f);
+      setBusy(btn, true, 'Enviando…');
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { name, phone } },
+      });
+      setBusy(btn, false);
+
+      if (error) return setError(f, authMessage(error));
+      f.reset();
+      if (!data.session) {
+        toast('Solicitação enviada! Confirme seu e-mail (se solicitado) e aguarde aprovação.', 'success');
+        const loginTab = $('.tab[data-tab="login"]');
+        if (loginTab) loginTab.click();
+      }
+    });
+  }
+
+  const backToSiteLink = $('#back-to-site-link');
+  if (backToSiteLink) {
+    backToSiteLink.addEventListener('click', () => {
+      showScreen('app');
+    });
+  }
+
   const logoutBtn = $('#logout-btn');
   function syncAuthActionButton() {
     if (!logoutBtn) return;
-    logoutBtn.textContent = state.user ? 'Sair' : 'Entrar ADM';
+    logoutBtn.title = state.user ? 'Sair da conta' : 'Entrar como administrador';
+    logoutBtn.setAttribute('aria-label', state.user ? 'Sair' : 'Entrar ADM');
   }
   if (logoutBtn) {
     logoutBtn.addEventListener('click', async () => {
@@ -408,6 +459,28 @@
         await sb.auth.signOut();
       } else {
         showScreen('auth');
+      }
+    });
+  }
+
+  const pendingLogoutBtn = $('#pending-logout-btn');
+  if (pendingLogoutBtn) {
+    pendingLogoutBtn.addEventListener('click', () => sb.auth.signOut());
+  }
+
+  const pendingRefreshBtn = $('#pending-refresh-btn');
+  if (pendingRefreshBtn) {
+    pendingRefreshBtn.addEventListener('click', async () => {
+      if (!state.user) return;
+      setBusy(pendingRefreshBtn, true, 'Verificando…');
+      const prof = await loadProfile(state.user);
+      setBusy(pendingRefreshBtn, false);
+      if (prof && prof.approved) {
+        currentUserId = null;
+        const { data } = await sb.auth.getSession();
+        await handleSession(data?.session || null);
+      } else {
+        toast('Seu cadastro ainda está aguardando aprovação.', 'info');
       }
     });
   }
@@ -447,7 +520,7 @@
     return {
       name: (user.user_metadata && user.user_metadata.name) || user.email.split('@')[0],
       role: 'user',
-      approved: true,
+      approved: false,
       email: user.email,
       phone: user.user_metadata?.phone || '',
     };
@@ -529,9 +602,14 @@
     state.user = session.user;
     state.profile = await loadProfile(session.user);
     if (!state.profile) {
-      state.profile = { name: session.user.email, role: 'user', approved: true };
-    } else if (state.profile.approved === false) {
-      state.profile.approved = true;
+      state.profile = { name: session.user.email, role: 'user', approved: false };
+    }
+
+    if (!state.profile.approved && state.profile.role !== 'admin') {
+      const pendingNameEl = $('#pending-user-name');
+      if (pendingNameEl) pendingNameEl.textContent = state.profile.name || session.user.email;
+      showScreen('pending');
+      return;
     }
 
     const userNameEl = $('#user-name');
@@ -1153,13 +1231,25 @@
   }
 
   // ---------- Dados: Materiais ----------
+  function getCoverUrl(path) {
+    const entry = state.covers[path];
+    if (!entry) return null;
+    if (typeof entry === 'string') return entry;
+    return Date.now() < entry.expiresAt ? entry.url : null;
+  }
+
   async function attachCovers(items) {
-    const paths = items.map((p) => p.cover_path).filter(Boolean);
+    const now = Date.now();
+    const paths = items
+      .map((p) => p.cover_path)
+      .filter((path) => path && !getCoverUrl(path));
     if (!paths.length) return;
     const unique = [...new Set(paths)];
     const { data: signed } = await sb.storage.from(BUCKET).createSignedUrls(unique, 3600);
     (signed || []).forEach((s) => {
-      if (s.signedUrl && !s.error) state.covers[s.path] = s.signedUrl;
+      if (s.signedUrl && !s.error) {
+        state.covers[s.path] = { url: s.signedUrl, expiresAt: now + 3500 * 1000 };
+      }
     });
   }
 
@@ -1212,7 +1302,7 @@
     btn.disabled = true;
     const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(p.file_path, 120, { download: p.file_name || true });
     btn.disabled = false;
-    if (error || !data) return toast('Não foi possível baixar o arquivo.', 'error');
+    if (error || !data || !data.signedUrl) return toast('Não foi possível baixar o arquivo.', 'error');
     window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
   }
 
@@ -1471,7 +1561,7 @@
   function cardHtml(p) {
     const cat = CATS[p.category] ? p.category : 'estagio';
     const meta = CATS[cat];
-    const cover = state.covers[p.cover_path];
+    const cover = getCoverUrl(p.cover_path);
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
@@ -1560,7 +1650,7 @@
   function moderationCardHtml(p) {
     const cat = CATS[p.category] ? p.category : 'estagio';
     const meta = CATS[cat];
-    const cover = state.covers[p.cover_path];
+    const cover = getCoverUrl(p.cover_path);
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
@@ -1836,7 +1926,8 @@
     if (errBox) errBox.hidden = true;
 
     const category = form.elements.category.value;
-    const visibility = state.user && form.elements.visibility.value === 'private' ? 'private' : 'public';
+    const checkedVis = $('input[name="visibility"]:checked', form)?.value || 'public';
+    const visibility = state.user && checkedVis === 'private' ? 'private' : 'public';
     const title = form.elements.title.value.trim();
     const description = form.elements.description.value.trim();
     const rawLink = form.elements.link.value.trim();
