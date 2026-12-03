@@ -1,1977 +1,2067 @@
-/* =====================================================================
-   BLOG LETRAS CAMPUS III — Aplicação modular (Supabase + Mural + Catalogação)
-   ===================================================================== */
-
-(function () {
+// =====================================================
+//  BLOG LETRAS CAMPUS III — lógica do site
+//  Modo público, entrada ADM, mural de avisos,
+//  listagem com catalogação expansível, moderação e integrantes.
+// =====================================================
+(() => {
   'use strict';
 
-  var cfg = window.APP_CONFIG || {};
-  var SUPABASE_URL = cfg.SUPABASE_URL || 'https://qzuciaabqfvopuejghri.supabase.co';
-  var SUPABASE_ANON_KEY = cfg.SUPABASE_KEY || cfg.SUPABASE_ANON_KEY || 'sb_publishable_M6U5YPVrqnXU7bhEaqNBRw_DF9nrVgW';
+  const CFG = window.APP_CONFIG || {};
+  const SITE = CFG.SITE_NAME || 'Blog letras campus III';
+  const BUCKET = 'materiais';
+  const VISITOR_STORAGE_KEY = 'blc3-visitor-identity-v1';
+  const MB = 1024 * 1024;
+  const MAX_FILE = 25 * MB;
+  const MAX_COVER = 5 * MB;
+  const FILE_EXT = ['pdf', 'zip', 'rar', '7z', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt',
+    'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm', 'mp3'];
+  const COVER_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
-  var BUCKET = 'materials';
-  var MAX_FILE_BYTES = 50 * 1024 * 1024;
-  var MAX_COVER_BYTES = 5 * 1024 * 1024;
-  var NOTICES_INITIAL_LIMIT = 2;
+  // ---------- Utilidades ----------
+  const $ = (sel, root = document) => (root ? root.querySelector(sel) : null);
+  const $$ = (sel, root = document) => (root ? Array.from(root.querySelectorAll(sel)) : []);
 
-  var CATEGORIES = [
-    { slug: 'pesquisa',    label: 'Pesquisa',    desc: 'Grupos de estudo, iniciação científica, artigos e projetos investigativos.' },
-    { slug: 'extensao',    label: 'Extensão',    desc: 'Ações comunitárias, oficinas, cursos abertos e projetos de extensão.' },
-    { slug: 'estagio',     label: 'Estágio',     desc: 'Orientações, fichas, planos de aula, cartas e materiais de estágio supervisionado.' },
-    { slug: 'tcc',         label: 'TCC',         desc: 'Normas, modelos, cronogramas, bancas e referências para trabalho de conclusão.' },
-    { slug: 'enade',       label: 'Enade',       desc: 'Provas anteriores, questões comentadas, simulados e guias de preparação.' },
-    { slug: 'eventos',     label: 'Eventos',     desc: 'Semanas acadêmicas, palestras, mesas-redondas, colóquios e chamadas.' },
-    { slug: 'publicacoes', label: 'Publicações', desc: 'Revistas, coletâneas, e-books, ensaios e produções discentes e docentes.' },
-    { slug: 'jogos',       label: 'Jogos',       desc: 'Jogos pedagógicos, quizzes literários, dinâmicas e recursos lúdicos de Letras.' }
-  ];
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
 
-  var CAT_MAP = {};
-  CATEGORIES.forEach(function (c) { CAT_MAP[c.slug] = c; });
-
-  var ROUTES = ['home', 'pesquisa', 'extensao', 'estagio', 'tcc', 'enade', 'eventos', 'publicacoes', 'jogos', 'sobre', 'enviar', 'integrantes', 'moderacao'];
-  var CATEGORY_SLUGS = CATEGORIES.map(function (c) { return c.slug; });
-
-  var ICONS = {
-    pesquisa:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6"/><path d="M8 11h6"/></svg>',
-    extensao:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
-    estagio:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>',
-    tcc:         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
-    enade:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
-    eventos:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
-    publicacoes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>',
-    jogos:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="11" r="1"/><circle cx="18" cy="13" r="1"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg>',
-    megafone:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-5v12L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
-    pin:         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
-    clock:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-    folder:      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-    mail:        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
-    phone:       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
-    eye:         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>'
-  };
-
-  var sb = null;
-  var state = {
-    session: null,
-    profile: null,
-    materials: [],
-    notices: [],
-    profilesList: [],
-    visitorsList: [],
-    pendingCount: 0,
-    globalQuery: '',
-    homeCategory: 'all',
-    showAllNotices: false,
-    editingNoticeId: null,
-    noticeFormOpen: false,
-    expandedDetails: {},
-    visitor: null,
-    pendingVisitorAction: null
-  };
-
-  var toastTimer = null;
-
-  function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
-
-  function escapeHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function escapeAttr(s) {
-    return String(s || '').replace(/"/g, '&quot;');
-  }
-
-  function sanitizeUrl(url) {
-    if (!url) return null;
-    var trimmed = String(url).trim();
-    if (/^(https?:\/\/|\/|\.\/|\.\.\/)/i.test(trimmed)) return trimmed;
-    return null;
-  }
-
-  function isImageUrl(url) {
-    var safe = sanitizeUrl(url);
-    if (!safe) return false;
-    return /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i.test(safe);
-  }
-
-  function getInitials(name, email) {
-    var base = (name || email || 'U').trim();
-    var parts = base.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-    return base.slice(0, 2).toUpperCase();
-  }
-
-  function formatWhatsappHref(raw) {
-    var digits = String(raw || '').replace(/\D+/g, '');
-    if (!digits) return null;
-    if (digits.length <= 11 && !digits.startsWith('55')) digits = '55' + digits;
-    return 'https://wa.me/' + digits;
-  }
-
-  function formatDate(iso) {
-    if (!iso) return '';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
-  }
-
-  function formatDateTime(iso) {
-    if (!iso) return '';
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
-      ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes) return '';
-    var k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
-    var i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-  }
-
-  function toast(msg, type) {
-    var el = $('#toast');
-    if (!el) return;
-    el.textContent = msg;
-    el.className = 'toast show' + (type ? ' ' + type : '');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.className = 'toast'; }, 3400);
-  }
-
-  function applyTheme(theme) {
-    var t = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', t);
-    try { localStorage.setItem('blog_theme', t); } catch (e) {}
-    var meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', t === 'dark' ? '#07080c' : '#f3f5f9');
-  }
-
-  function loadStoredVisitor() {
+  function safeUrl(u) {
     try {
-      var raw = localStorage.getItem('blog_visitor_identity');
+      const raw = String(u || '').trim();
       if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      if (parsed && parsed.name) return parsed;
-    } catch (e) {}
-    return null;
-  }
-
-  function saveStoredVisitor(v) {
-    state.visitor = v;
-    try { localStorage.setItem('blog_visitor_identity', JSON.stringify(v)); } catch (e) {}
-  }
-
-  async function recordVisitorIdentity(visitor) {
-    var payload = {
-      name: visitor.name.trim(),
-      email: visitor.email ? visitor.email.trim().toLowerCase() : null,
-      whatsapp: visitor.whatsapp ? visitor.whatsapp.trim() : null,
-      last_seen_at: new Date().toISOString()
-    };
-    try {
-      await sb.from('visitor_identities').insert(payload);
-    } catch (e) {
-      console.warn('Registro de visitante não persistido:', e);
+      const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const x = new URL(withProto);
+      return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null;
+    } catch (_) {
+      return null;
     }
   }
 
-  function openVisitorModal(onReady) {
-    state.pendingVisitorAction = onReady;
-    var modal = $('#visitor-modal');
-    if (!modal || typeof modal.showModal !== 'function') {
-      if (typeof onReady === 'function') onReady(state.visitor || { name: 'Visitante' });
+  const getExt = (name) => {
+    const cleanName = String(name || '');
+    return cleanName.includes('.') ? cleanName.split('.').pop().toLowerCase() : '';
+  };
+
+  function safeFileName(name) {
+    const raw = String(name || 'arquivo');
+    const dot = raw.lastIndexOf('.');
+    const base = dot > 0 ? raw.slice(0, dot) : raw;
+    const ext = dot > 0 ? raw.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]+/g, '') : '';
+    const clean = base
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || 'arquivo';
+    return ext ? `${clean}.${ext}` : clean;
+  }
+
+  function fmtSize(bytes) {
+    if (bytes === null || bytes === undefined || Number.isNaN(Number(bytes))) return '';
+    const n = Number(bytes);
+    if (n < 1024) return `${n} B`;
+    if (n < MB) return `${(n / 1024).toFixed(0)} KB`;
+    return `${(n / MB).toFixed(1).replace('.', ',')} MB`;
+  }
+
+  function parseDateSafe(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function fmtDate(iso) {
+    const d = parseDateSafe(iso);
+    return d ? d.toLocaleDateString('pt-BR') : '—';
+  }
+
+  function fmtDateTime(iso) {
+    const d = parseDateSafe(iso);
+    if (!d) return '—';
+    const date = d.toLocaleDateString('pt-BR');
+    const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `${date} às ${time}`;
+  }
+
+  function formatPhone(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+    if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return String(raw).trim();
+  }
+
+  function whatsappUrl(raw) {
+    let digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    if (!digits.startsWith('55') && (digits.length === 10 || digits.length === 11)) {
+      digits = `55${digits}`;
+    }
+    return `https://wa.me/${digits}`;
+  }
+
+  function initials(name) {
+    const parts = String(name || 'A').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'A';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  function formatSupabaseError(err) {
+    if (!err) return 'Erro desconhecido.';
+    if (typeof err === 'string') return err;
+    const parts = [err.message, err.details, err.hint, err.error_description].filter(Boolean);
+    if (parts.length) return parts.join(' — ');
+    try { return JSON.stringify(err); } catch (_) { return 'Erro ao comunicar com o servidor.'; }
+  }
+
+  function getSavedVisitorIdentity() {
+    try {
+      const raw = localStorage.getItem(VISITOR_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.email ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveVisitorIdentityLocally(info) {
+    try {
+      if (!info || !info.email) return;
+      localStorage.setItem(VISITOR_STORAGE_KEY, JSON.stringify(info));
+    } catch (_) {}
+  }
+
+  let toastTimer;
+  function toast(msg, type = 'info') {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.className = `toast show ${type}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  }
+
+  async function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (_) {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  // ---------- Ícones e categorias ----------
+  const ICON_PATHS = {
+    jogos: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".7"/><circle cx="18" cy="13.5" r=".7"/>',
+    estagio: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><path d="M2 13h20"/>',
+    enade: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    extensao: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    pesquisa: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/><path d="M11 8v6M8 11h6"/>',
+    eventos: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/>',
+    publicacoes: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+    tcc: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M22 10v6"/>',
+    download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 20h14"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    mail: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
+    phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  };
+  const icon = (name) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+
+  const CATS = {
+    pesquisa: { label: 'Pesquisa', action: 'Abrir' },
+    extensao: { label: 'Extensão', action: 'Acessar' },
+    estagio: { label: 'Estágio', action: 'Abrir' },
+    tcc: { label: 'TCC', action: 'Abrir TCC' },
+    enade: { label: 'Enade', action: 'Acessar' },
+    eventos: { label: 'Eventos', action: 'Acessar' },
+    publicacoes: { label: 'Publicações', action: 'Ler' },
+    jogos: { label: 'Jogos', action: 'Jogar' },
+  };
+
+  const PAGES = {
+    home: { eyebrow: 'Campus III · Letras', title: 'Tudo em um só lugar', sub: 'Avisos e materiais compartilhados pelo Blog de Letras Campus III.' },
+    pesquisa: { eyebrow: 'Categoria', title: 'Pesquisa', sub: 'Artigos, iniciação científica, grupos de estudo e levantamentos bibliográficos.' },
+    extensao: { eyebrow: 'Categoria', title: 'Extensão', sub: 'Projetos de extensão, oficinas e ações comunitárias do curso.' },
+    estagio: { eyebrow: 'Categoria', title: 'Estágio', sub: 'Relatórios, fichas, orientações e materiais de estágio supervisionado.' },
+    tcc: { eyebrow: 'Trabalho de Conclusão de Curso', title: 'TCC', sub: 'Anteprojetos, monografias, apresentações, códigos e referências de TCC.' },
+    enade: { eyebrow: 'Categoria', title: 'Enade', sub: 'Provas anteriores, simulados, resumos e guias de preparação para o Enade.' },
+    eventos: { eyebrow: 'Categoria', title: 'Eventos', sub: 'Semanas acadêmicas, congressos, palestras, programações e inscrições.' },
+    publicacoes: { eyebrow: 'Categoria', title: 'Publicações', sub: 'Artigos, livros, capítulos, revistas, anais e produções da comunidade de Letras.' },
+    jogos: { eyebrow: 'Categoria', title: 'Jogos', sub: 'Jogos criados pelos alunos. Jogue online ou baixe.' },
+  };
+  const ROUTES = ['home', ...Object.keys(CATS), 'integrantes', 'moderacao', 'enviar', 'sobre'];
+  const LIST_ROUTES = ['home', ...Object.keys(CATS)];
+
+  // ---------- Estado ----------
+  const state = {
+    user: null,
+    profile: null,
+    allProfiles: [],
+    visitorIdentities: [],
+    usersList: [],
+    pendingUsers: [],
+    usersLoaded: false,
+    posts: [],
+    pendingPosts: [],
+    notices: [],
+    noticesExpanded: false,
+    covers: {},
+    loaded: false,
+    pendingLoaded: false,
+    noticesLoaded: false,
+    filters: { q: '', sort: 'recent', cat: 'all' },
+    memberFilters: { q: '', sort: 'az', tab: 'all' },
+  };
+
+  const isAdmin = () => Boolean(state.profile && state.profile.role === 'admin' && state.profile.approved);
+  const canDelete = () => isAdmin();
+  const canManageAccess = (p) => Boolean(p && p.visibility === 'private' && state.user && (isAdmin() || p.user_id === state.user.id));
+
+  // ---------- Telas ----------
+  const screens = {
+    splash: $('#splash'),
+    auth: $('#auth-view'),
+    pending: $('#pending-view'),
+    app: $('#app'),
+  };
+  function showScreen(name) {
+    Object.entries(screens).forEach(([key, el]) => {
+      if (el) el.hidden = key !== name;
+    });
+  }
+
+  document.title = SITE;
+  $$('[data-site-name]').forEach((n) => { n.textContent = SITE; });
+  const yearEl = $('#year');
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+  // ---------- Botões flutuantes (FAB) e barra de progresso ----------
+  const fabTop = $('#fab-top');
+  const fabUpload = $('#fab-upload');
+  const scrollBar = $('#scroll-progress');
+
+  function syncFabState(routeName) {
+    if (fabUpload) fabUpload.classList.toggle('is-current', routeName === 'enviar');
+  }
+
+  function syncScrollUi() {
+    const y = window.scrollY;
+    if (fabTop) fabTop.classList.toggle('visible', y > 260);
+    if (scrollBar) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (y / max) * 100)) : 0;
+      scrollBar.style.width = `${pct}%`;
+    }
+  }
+
+  if (fabTop) {
+    fabTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  }
+  window.addEventListener('scroll', syncScrollUi, { passive: true });
+  window.addEventListener('resize', syncScrollUi, { passive: true });
+
+  // ---------- Verificação da configuração ----------
+  const configured = Boolean(
+    CFG.SUPABASE_URL
+    && CFG.SUPABASE_KEY
+    && !String(CFG.SUPABASE_URL).startsWith('COLE_')
+    && !String(CFG.SUPABASE_KEY).startsWith('COLE_')
+  );
+
+  if (!configured || !window.supabase) {
+    showScreen(null);
+    const setupWarn = $('#setup-warning');
+    if (setupWarn) setupWarn.hidden = false;
+    if (!window.supabase) {
+      const lead = $('#setup-warning .lead');
+      if (lead) lead.textContent = 'Não foi possível carregar a biblioteca do Supabase. Verifique sua conexão e recarregue a página.';
+    }
+    return;
+  }
+
+  const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+
+  // ---------- Tema ----------
+  const themeBtn = $('#theme-btn');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      try { localStorage.setItem('blc3-theme', next); } catch (_) {}
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#07080c' : '#f3f5f9');
+    });
+  }
+
+  // ---------- Menu mobile ----------
+  const nav = $('#nav');
+  const menuBtn = $('#menu-btn');
+  function closeMenu() {
+    if (nav) nav.classList.remove('open');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (menuBtn && nav) {
+    menuBtn.addEventListener('click', () => {
+      const open = nav.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', String(open));
+    });
+  }
+
+  // ---------- Login ADM / Solicitar Cadastro / Sair ----------
+  $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
+    const which = tab.dataset.tab;
+    $$('.tab').forEach((t) => {
+      const on = t === tab;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    const fLogin = $('#form-login');
+    const fReg = $('#form-register');
+    if (fLogin) {
+      fLogin.hidden = which !== 'login';
+      setError(fLogin, '');
+    }
+    if (fReg) {
+      fReg.hidden = which !== 'register';
+      setError(fReg, '');
+    }
+  }));
+
+  $$('.toggle-pass').forEach((cb) => cb.addEventListener('change', () => {
+    const input = $('input[name="password"]', cb.closest('form'));
+    if (input) input.type = cb.checked ? 'text' : 'password';
+  }));
+
+  function setError(form, msg) {
+    const p = $('.form-error', form);
+    if (!p) return;
+    p.textContent = msg || '';
+    p.hidden = !msg;
+  }
+
+  function setBusy(btn, on, label) {
+    if (!btn) return;
+    if (on) {
+      btn.dataset.label = btn.textContent;
+      btn.textContent = label;
+    } else if (btn.dataset.label) {
+      btn.textContent = btn.dataset.label;
+    }
+    btn.disabled = on;
+  }
+
+  function authMessage(error) {
+    const m = ((error && error.message) || '').toLowerCase();
+    if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
+    if (m.includes('already registered')) return 'Este e-mail já está cadastrado.';
+    if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+    if (m.includes('valid email') || m.includes('invalid email')) return 'Digite um e-mail válido.';
+    if (m.includes('password')) return 'A senha precisa ter pelo menos 8 caracteres.';
+    return 'Não foi possível concluir. Tente novamente.';
+  }
+
+  const loginForm = $('#form-login');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      setError(f, '');
+      const email = f.elements.email.value.trim();
+      const password = f.elements.password.value;
+      if (!email || !password) return setError(f, 'Preencha o e-mail e a senha.');
+      const btn = $('button[type="submit"]', f);
+      setBusy(btn, true, 'Entrando…');
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      setBusy(btn, false);
+      if (error) setError(f, authMessage(error));
+    });
+  }
+
+  const registerForm = $('#form-register');
+  if (registerForm) {
+    registerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      setError(f, '');
+      const name = f.elements.name.value.trim();
+      const email = f.elements.email.value.trim();
+      const phone = f.elements.phone.value.trim();
+      const password = f.elements.password.value;
+
+      if (name.length < 2) return setError(f, 'Digite seu nome completo.');
+      if (!email || !email.includes('@')) return setError(f, 'Digite um e-mail válido.');
+      if (phone.replace(/\D/g, '').length < 10) return setError(f, 'Digite um celular/WhatsApp válido com DDD.');
+      if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
+
+      const btn = $('button[type="submit"]', f);
+      setBusy(btn, true, 'Enviando…');
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { name, phone } },
+      });
+      setBusy(btn, false);
+
+      if (error) return setError(f, authMessage(error));
+      f.reset();
+      if (!data.session) {
+        toast('Solicitação enviada! Confirme seu e-mail (se solicitado) e aguarde aprovação.', 'success');
+        const loginTab = $('.tab[data-tab="login"]');
+        if (loginTab) loginTab.click();
+      }
+    });
+  }
+
+  const backToSiteLink = $('#back-to-site-link');
+  if (backToSiteLink) {
+    backToSiteLink.addEventListener('click', () => {
+      showScreen('app');
+    });
+  }
+
+  const logoutBtn = $('#logout-btn');
+  function syncAuthActionButton() {
+    if (!logoutBtn) return;
+    logoutBtn.title = state.user ? 'Sair da conta' : 'Entrar como administrador';
+    logoutBtn.setAttribute('aria-label', state.user ? 'Sair' : 'Entrar ADM');
+  }
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      if (state.user) {
+        await sb.auth.signOut();
+      } else {
+        showScreen('auth');
+      }
+    });
+  }
+
+  const pendingLogoutBtn = $('#pending-logout-btn');
+  if (pendingLogoutBtn) {
+    pendingLogoutBtn.addEventListener('click', () => sb.auth.signOut());
+  }
+
+  const pendingRefreshBtn = $('#pending-refresh-btn');
+  if (pendingRefreshBtn) {
+    pendingRefreshBtn.addEventListener('click', async () => {
+      if (!state.user) return;
+      setBusy(pendingRefreshBtn, true, 'Verificando…');
+      const prof = await loadProfile(state.user);
+      setBusy(pendingRefreshBtn, false);
+      if (prof && prof.approved) {
+        currentUserId = null;
+        const { data } = await sb.auth.getSession();
+        await handleSession(data?.session || null);
+      } else {
+        toast('Seu cadastro ainda está aguardando aprovação.', 'info');
+      }
+    });
+  }
+
+  // ---------- Botões exclusivos de admin no topo ----------
+  function updateAdminNav() {
+    const navMod = $('#nav-mod');
+    const navMembers = $('#nav-members');
+    const badge = $('#mod-badge');
+    const admin = isAdmin();
+    if (navMembers) navMembers.hidden = !admin;
+    if (!navMod || !badge) return;
+    if (!admin) {
+      navMod.hidden = true;
+      badge.hidden = true;
       return;
     }
-    var cur = state.visitor || {};
-    $('#v-name').value = cur.name || '';
-    $('#v-email').value = cur.email || '';
-    $('#v-whatsapp').value = cur.whatsapp || '';
-    var err = $('#visitor-error');
-    err.hidden = true;
-    err.textContent = '';
-    modal.showModal();
-    setTimeout(function () { $('#v-name').focus(); }, 40);
+    navMod.hidden = false;
+    const totalPending = state.pendingPosts.length + state.pendingUsers.length;
+    badge.textContent = String(totalPending);
+    badge.hidden = totalPending === 0;
   }
 
-  function closeVisitorModal() {
-    var modal = $('#visitor-modal');
-    if (modal && modal.open) modal.close();
-    state.pendingVisitorAction = null;
+  // ---------- Sessão / Modo Público ----------
+  let currentUserId = null;
+  let sessionQueue = Promise.resolve();
+
+  async function loadProfile(user) {
+    for (let i = 0; i < 3; i += 1) {
+      const { data } = await sb.from('profiles')
+        .select('name, role, approved, email, phone')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (data) return data;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return {
+      name: (user.user_metadata && user.user_metadata.name) || user.email.split('@')[0],
+      role: 'user',
+      approved: false,
+      email: user.email,
+      phone: user.user_metadata?.phone || '',
+    };
   }
 
-  /* ---------- Visualizador de imagem no próprio site (Lightbox) ---------- */
-  function openImageViewer(material) {
-    var modal = $('#image-viewer-modal');
-    if (!modal || typeof modal.showModal !== 'function') return;
+  async function loadAllUsers(force = false) {
+    if (state.usersLoaded && !force) return state.usersList;
 
-    var imgUrl = getMaterialImageUrl(material);
-    if (!imgUrl) return;
+    if (isAdmin()) {
+      const [profRes, visRes] = await Promise.all([
+        sb.from('profiles')
+          .select('id, name, email, phone, role, approved, created_at')
+          .order('created_at', { ascending: false })
+          .limit(500),
+        sb.from('visitor_identities')
+          .select('id, email, full_name, whatsapp, course, classroom, created_at, updated_at')
+          .order('updated_at', { ascending: false })
+          .limit(500),
+      ]);
 
-    var cat = CAT_MAP[material.category];
-    var origUrl = sanitizeUrl(material.file_url) || sanitizeUrl(material.external_url) || imgUrl;
-
-    $('#viewer-badge').textContent = cat ? cat.label : (material.category || 'Material');
-    $('#viewer-title').textContent = material.title || 'Material sem título';
-
-    var dlBtn = $('#viewer-download-btn');
-    dlBtn.href = origUrl;
-
-    var viewerImg = $('#viewer-img');
-    viewerImg.src = imgUrl;
-    viewerImg.alt = material.title || 'Imagem do material';
-
-    var infoHtml = '';
-    if (material.description) {
-      infoHtml += '<div class="viewer-info-block"><strong>Resumo</strong><p>' + escapeHtml(material.description) + '</p></div>';
-    }
-    if (material.student_notes) {
-      infoHtml += '<div class="viewer-info-block"><strong>O que o aluno precisa saber</strong><p>' + escapeHtml(material.student_notes) + '</p></div>';
-    }
-    if (material.subject) {
-      infoHtml += '<div class="viewer-info-block"><strong>Disciplina / Componente</strong><span>' + escapeHtml(material.subject) + '</span></div>';
-    }
-    if (material.semester) {
-      infoHtml += '<div class="viewer-info-block"><strong>Período / Semestre</strong><span>' + escapeHtml(material.semester) + '</span></div>';
-    }
-    if (material.professor) {
-      infoHtml += '<div class="viewer-info-block"><strong>Docente / Responsável</strong><span>' + escapeHtml(material.professor) + '</span></div>';
-    }
-    if (material.course_level) {
-      infoHtml += '<div class="viewer-info-block"><strong>Nível / Modalidade</strong><span>' + escapeHtml(material.course_level) + '</span></div>';
-    }
-    if (material.resource_type) {
-      infoHtml += '<div class="viewer-info-block"><strong>Tipo de recurso</strong><span>' + escapeHtml(material.resource_type) + '</span></div>';
-    }
-    if (material.authors) {
-      infoHtml += '<div class="viewer-info-block"><strong>Autoria</strong><span>' + escapeHtml(material.authors) + '</span></div>';
-    }
-    if (material.publication_year) {
-      infoHtml += '<div class="viewer-info-block"><strong>Ano</strong><span>' + escapeHtml(String(material.publication_year)) + '</span></div>';
-    }
-    if (material.keywords) {
-      infoHtml += '<div class="viewer-info-block"><strong>Palavras-chave</strong><span>' + escapeHtml(material.keywords) + '</span></div>';
-    }
-    if (material.reference_note) {
-      infoHtml += '<div class="viewer-info-block"><strong>Referência / Observação</strong><p>' + escapeHtml(material.reference_note) + '</p></div>';
-    }
-    infoHtml += '<div class="viewer-info-block"><strong>Enviado por</strong><span>' + escapeHtml(material.author_name || 'Colaborador') + (material.created_at ? ' · ' + formatDate(material.created_at) : '') + '</span></div>';
-
-    $('#viewer-info').innerHTML = infoHtml;
-    modal.showModal();
-  }
-
-  function closeImageViewer() {
-    var modal = $('#image-viewer-modal');
-    if (modal && modal.open) modal.close();
-    var viewerImg = $('#viewer-img');
-    if (viewerImg) viewerImg.src = '';
-  }
-
-  function getMaterialImageUrl(m) {
-    var cover = sanitizeUrl(m.cover_url);
-    if (cover) return cover;
-    if (isImageUrl(m.file_url)) return sanitizeUrl(m.file_url);
-    if (isImageUrl(m.external_url)) return sanitizeUrl(m.external_url);
-    return null;
-  }
-
-  /* ---------- Permissões ---------- */
-  function isAuthenticated() {
-    return !!(state.session && state.session.user);
-  }
-
-  function isApproved() {
-    return !!(isAuthenticated() && state.profile && state.profile.approved);
-  }
-
-  function isAdmin() {
-    return !!(isApproved() && state.profile.role === 'admin');
-  }
-
-  function canModifyMaterial(m) {
-    if (!isApproved() || !m) return false;
-    if (isAdmin()) return true;
-    return !!(state.session && state.session.user && m.created_by === state.session.user.id);
-  }
-
-  function getRoute() {
-    var hash = window.location.hash || '#/home';
-    var clean = hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
-    if (!clean) return 'home';
-    return ROUTES.indexOf(clean) !== -1 ? clean : 'home';
-  }
-
-  function setRoute(route) {
-    var target = '#/' + route;
-    if (window.location.hash !== target) {
-      window.location.hash = target;
+      if (!profRes.error && profRes.data) {
+        state.allProfiles = profRes.data;
+        state.usersList = profRes.data.filter((u) => u.approved);
+        state.pendingUsers = profRes.data.filter((u) => !u.approved);
+      }
+      if (!visRes.error && visRes.data) {
+        state.visitorIdentities = visRes.data;
+      }
+      state.usersLoaded = true;
     } else {
-      renderRoute();
+      try {
+        const { data, error } = await sb.from('profiles_public')
+          .select('id, name, role, approved')
+          .order('name', { ascending: true })
+          .limit(500);
+        if (!error && data) {
+          state.usersList = data.filter((u) => u.approved);
+          state.usersLoaded = true;
+        }
+      } catch (_) {}
     }
+    return state.usersList;
   }
 
-  function setNav(open) {
-    var nav = $('#main-nav');
-    var btn = $('#menu-toggle');
-    if (!nav || !btn) return;
-    nav.classList.toggle('open', !!open);
-    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  async function handleSession(session) {
+    if (!session) {
+      currentUserId = null;
+      state.user = null;
+      state.profile = { name: 'Visitante', role: 'guest', approved: true };
+      state.allProfiles = [];
+      state.visitorIdentities = [];
+      state.usersList = [];
+      state.pendingUsers = [];
+      state.usersLoaded = false;
+      state.pendingPosts = [];
+      state.pendingLoaded = false;
+
+      const userNameEl = $('#user-name');
+      if (userNameEl) userNameEl.textContent = 'Visitante';
+      const adminBadge = $('#admin-badge');
+      if (adminBadge) adminBadge.hidden = true;
+      syncAuthActionButton();
+      updateAdminNav();
+      showScreen('app');
+      if (!location.hash || location.hash === '#') {
+        history.replaceState(null, '', '#/home');
+      }
+      route();
+      return;
+    }
+
+    if (currentUserId === session.user.id && state.user && state.profile) {
+      state.user = session.user;
+      syncAuthActionButton();
+      return;
+    }
+
+    currentUserId = session.user.id;
+    state.user = session.user;
+    state.profile = await loadProfile(session.user);
+    if (!state.profile) {
+      state.profile = { name: session.user.email, role: 'user', approved: false };
+    }
+
+    if (!state.profile.approved && state.profile.role !== 'admin') {
+      const pendingNameEl = $('#pending-user-name');
+      if (pendingNameEl) pendingNameEl.textContent = state.profile.name || session.user.email;
+      showScreen('pending');
+      return;
+    }
+
+    const userNameEl = $('#user-name');
+    if (userNameEl) userNameEl.textContent = state.profile.name || session.user.email;
+    const adminBadge = $('#admin-badge');
+    if (adminBadge) adminBadge.hidden = !isAdmin();
+    syncAuthActionButton();
+    updateAdminNav();
+
+    if (isAdmin()) {
+      await Promise.all([
+        !state.pendingLoaded ? loadPendingPosts() : Promise.resolve(),
+        loadAllUsers(true),
+      ]);
+      updateAdminNav();
+    }
+
+    showScreen('app');
+    if (!location.hash || location.hash === '#') {
+      history.replaceState(null, '', '#/home');
+    }
+    route();
   }
 
-  function updateChrome() {
-    var authed = isAuthenticated();
-    var approved = isApproved();
-    var admin = isAdmin();
-    var route = getRoute();
+  sb.auth.onAuthStateChange((_event, session) => {
+    sessionQueue = sessionQueue.then(() => handleSession(session)).catch((err) => {
+      console.error('Erro na sessão:', err);
+    });
+  });
 
-    var chip = $('#user-chip');
-    var nameEl = $('#user-name');
-    var adminBadge = $('#admin-badge');
-    var authBtn = $('#auth-btn');
-    var logoutBtn = $('#logout-btn');
-    var navInt = $('#nav-integrantes');
-    var navMod = $('#nav-moderacao');
-    var badge = $('#pending-badge');
-
-    if (authed && state.profile) {
-      chip.hidden = false;
-      nameEl.textContent = state.profile.full_name || state.profile.email || 'Conta';
-      adminBadge.hidden = !admin;
-      authBtn.hidden = true;
-      logoutBtn.hidden = false;
-    } else if (state.visitor && state.visitor.name) {
-      chip.hidden = false;
-      nameEl.textContent = state.visitor.name;
-      adminBadge.hidden = true;
-      authBtn.hidden = false;
-      logoutBtn.hidden = true;
-    } else {
-      chip.hidden = true;
-      adminBadge.hidden = true;
-      authBtn.hidden = false;
-      logoutBtn.hidden = true;
+  setTimeout(() => {
+    if (screens.splash && !screens.splash.hidden) {
+      sb.auth.getSession().then(({ data }) => handleSession(data?.session || null));
     }
+  }, 600);
 
-    navInt.hidden = !admin;
-    navMod.hidden = !admin;
+  // ---------- Pasta Administrativa: Diretório de Integrantes ----------
+  function renderMembersStats() {
+    const statsEl = $('#members-stats');
+    if (!statsEl) return;
+    const admins = state.allProfiles.filter((u) => u.role === 'admin' && u.approved).length;
+    const approved = state.allProfiles.filter((u) => u.role !== 'admin' && u.approved).length;
+    const visitors = state.visitorIdentities.length;
+    const total = state.allProfiles.length + visitors;
 
-    if (admin && state.pendingCount > 0) {
-      badge.textContent = String(state.pendingCount);
-      badge.hidden = false;
-    } else {
-      badge.hidden = true;
-    }
+    statsEl.innerHTML = `
+      <div class="stat-box"><strong>${total}</strong><span>Total na pasta</span></div>
+      <div class="stat-box accent-2"><strong>${admins}</strong><span>Administradores</span></div>
+      <div class="stat-box accent-1"><strong>${approved}</strong><span>Alunos ativos</span></div>
+      <div class="stat-box"><strong>${visitors}</strong><span>Fichas de acesso</span></div>
+    `;
+  }
 
-    $$('#main-nav a').forEach(function (a) {
-      a.classList.toggle('active', a.getAttribute('data-route') === route);
+  function combinedDirectoryList() {
+    const profileItems = state.allProfiles.map((u) => ({
+      ...u,
+      _kind: 'profile',
+      display_name: u.name || 'Integrante',
+      display_phone: u.phone || '',
+      sort_date: u.created_at,
+    }));
+
+    const visitorItems = state.visitorIdentities.map((v) => ({
+      ...v,
+      _kind: 'visitor',
+      role: 'visitor',
+      approved: true,
+      display_name: v.full_name || v.email || 'Visitante identificado',
+      display_phone: v.whatsapp || '',
+      sort_date: v.updated_at || v.created_at,
+    }));
+
+    return [...profileItems, ...visitorItems];
+  }
+
+  function filteredMembers() {
+    const { q, sort, tab } = state.memberFilters;
+    const term = q.trim().toLowerCase();
+    const list = combinedDirectoryList().filter((u) => {
+      if (tab === 'admin' && !(u._kind === 'profile' && u.role === 'admin' && u.approved)) return false;
+      if (tab === 'approved' && !(u._kind === 'profile' && u.role !== 'admin' && u.approved)) return false;
+      if (tab === 'pending' && !(u._kind === 'profile' && !u.approved)) return false;
+      if (tab === 'visitors' && u._kind !== 'visitor') return false;
+      if (!term) return true;
+      return [u.display_name, u.email, u.display_phone, u.course, u.classroom]
+        .some((v) => String(v || '').toLowerCase().includes(term));
     });
 
-    var fabEnviar = $('#fab-enviar');
-    if (fabEnviar) {
-      fabEnviar.classList.toggle('is-current', route === 'enviar');
-    }
-
-    updateScrollProgress();
-
-    if (authed && !approved && route !== 'home' && route !== 'sobre') {
-      toast('Sua conta aguarda aprovação de um administrador.', 'error');
-      setRoute('home');
-    } else if ((route === 'integrantes' || route === 'moderacao') && !admin) {
-      toast('Acesso restrito a administradores.', 'error');
-      setRoute('home');
-    }
-  }
-
-  function updateScrollProgress() {
-    var bar = $('#scroll-progress');
-    var fabTop = $('#fab-top');
-    var doc = document.documentElement;
-    var scrollTop = window.scrollY || doc.scrollTop || 0;
-    var maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
-    var pct = maxScroll > 0 ? Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)) : 0;
-    if (bar) bar.style.width = pct.toFixed(1) + '%';
-    if (fabTop) fabTop.classList.toggle('visible', scrollTop > 320);
-  }
-
-  /* ---------- Dados Supabase ---------- */
-  async function loadProfile(user) {
-    if (!user) { state.profile = null; return; }
-    var res = await sb.from('profiles').select('*').eq('id', user.id).single();
-    if (res.data) {
-      state.profile = res.data;
-      return;
-    }
-    var fallback = {
-      id: user.id,
-      email: user.email,
-      full_name: (user.user_metadata && user.user_metadata.full_name) || user.email.split('@')[0],
-      role: 'user',
-      approved: false
-    };
-    var ins = await sb.from('profiles').insert(fallback).select().single();
-    state.profile = ins.data || fallback;
-  }
-
-  async function loadMaterials() {
-    var query = sb.from('materials').select('*').eq('status', 'approved').order('created_at', { ascending: false });
-    if (!isAdmin()) {
-      if (isApproved() && state.session && state.session.user) {
-        query = query.or('visibility.eq.public,allowed_users.cs.{"' + state.session.user.id + '"}');
-      } else {
-        query = query.eq('visibility', 'public');
-      }
-    }
-    var res = await query;
-    if (res.error) {
-      console.error('Erro ao carregar materiais:', res.error);
-      state.materials = [];
-      return;
-    }
-    state.materials = res.data || [];
-  }
-
-  async function loadNotices() {
-    var res = await sb.from('notices').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false });
-    if (res.error) {
-      console.warn('Erro ao carregar avisos:', res.error);
-      state.notices = [];
-      return;
-    }
-    state.notices = res.data || [];
-  }
-
-  async function loadPendingCount() {
-    if (!isAdmin()) { state.pendingCount = 0; return; }
-    var pRes = await sb.from('profiles').select('id', { count: 'exact', head: true }).eq('approved', false);
-    var mRes = await sb.from('materials').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-    state.pendingCount = (pRes.count || 0) + (mRes.count || 0);
-  }
-
-  async function loadAllUsers() {
-    if (!isAdmin()) return;
-    var pRes = await sb.from('profiles').select('*').order('created_at', { ascending: false });
-    state.profilesList = pRes.data || [];
-
-    var vRes = await sb.from('visitor_identities').select('*').order('last_seen_at', { ascending: false });
-    state.visitorsList = vRes.error ? [] : (vRes.data || []);
-  }
-
-  async function refreshAll() {
-    await loadMaterials();
-    await loadNotices();
-    await loadPendingCount();
-    updateChrome();
-  }
-
-  /* ---------- Mural de Avisos ---------- */
-  function canManageNotices() {
-    return isAdmin();
-  }
-
-  function renderNoticeFormHtml(editingNotice) {
-    var isEdit = !!editingNotice;
-    return (
-      '<form id="notice-form" class="notice-form" novalidate>' +
-        '<h4>' + (isEdit ? 'Editar aviso' : 'Novo aviso no mural') + '</h4>' +
-        '<div class="field">' +
-          '<label for="notice-title">Título do aviso *</label>' +
-          '<input id="notice-title" type="text" required maxlength="140" value="' + escapeAttr(isEdit ? editingNotice.title : '') + '" placeholder="Ex.: Inscrições abertas para monitoria de Literatura" />' +
-        '</div>' +
-        '<div class="field">' +
-          '<label for="notice-body">Mensagem *</label>' +
-          '<textarea id="notice-body" required maxlength="2000" placeholder="Escreva o comunicado para o Campus III...">' + escapeHtml(isEdit ? editingNotice.body : '') + '</textarea>' +
-        '</div>' +
-        '<label class="check" style="margin-bottom: .9rem;">' +
-          '<input id="notice-pinned" type="checkbox"' + (isEdit && editingNotice.pinned ? ' checked' : '') + ' />' +
-          '<span>Fixar aviso no topo do mural</span>' +
-        '</label>' +
-        '<p id="notice-error" class="form-error" role="alert" hidden></p>' +
-        '<div class="form-actions">' +
-          '<button type="submit" class="btn btn-primary btn-sm" id="notice-submit">' + (isEdit ? 'Salvar alterações' : 'Publicar aviso') + '</button>' +
-          '<button type="button" class="btn btn-sm" id="notice-cancel">Cancelar</button>' +
-        '</div>' +
-      '</form>'
-    );
-  }
-
-  function renderNoticeItemHtml(n) {
-    var canMod = canManageNotices();
-    var updated = n.updated_at && n.created_at && (new Date(n.updated_at).getTime() - new Date(n.created_at).getTime() > 2000);
-    return (
-      '<article class="notice-item' + (n.pinned ? ' pinned' : '') + '" data-notice-id="' + escapeAttr(n.id) + '">' +
-        '<div class="notice-top">' +
-          '<div class="notice-title-row">' +
-            (n.pinned ? '<span class="pin-tag">' + ICONS.pin + ' Fixado</span>' : '') +
-            '<h4>' + escapeHtml(n.title) + '</h4>' +
-          '</div>' +
-          (canMod ? (
-            '<div class="notice-actions">' +
-              '<button type="button" class="btn btn-sm btn-notice-pin" data-id="' + escapeAttr(n.id) + '">' + (n.pinned ? 'Desafixar' : 'Fixar') + '</button>' +
-              '<button type="button" class="btn btn-sm btn-notice-edit" data-id="' + escapeAttr(n.id) + '">Editar</button>' +
-              '<button type="button" class="btn btn-sm btn-danger btn-notice-del" data-id="' + escapeAttr(n.id) + '">Excluir</button>' +
-            '</div>'
-          ) : '') +
-        '</div>' +
-        '<p class="notice-body">' + escapeHtml(n.body) + '</p>' +
-        '<div class="notice-foot">' +
-          '<div class="notice-meta">' +
-            '<span>Por <strong>' + escapeHtml(n.author_name || 'Administração') + '</strong></span>' +
-            '<span>Publicado em ' + escapeHtml(formatDateTime(n.created_at)) + '</span>' +
-          '</div>' +
-          (updated ? '<span class="notice-updated">' + ICONS.clock + ' Atualizado em ' + escapeHtml(formatDateTime(n.updated_at)) + '</span>' : '') +
-        '</div>' +
-      '</article>'
-    );
-  }
-
-  function renderNoticesBoardHtml() {
-    var admin = canManageNotices();
-    var total = state.notices.length;
-    var hasMore = !state.showAllNotices && total > NOTICES_INITIAL_LIMIT;
-    var visibleNotices = state.showAllNotices ? state.notices : state.notices.slice(0, NOTICES_INITIAL_LIMIT);
-
-    var editingNotice = null;
-    if (admin && state.editingNoticeId) {
-      editingNotice = state.notices.find(function (item) { return String(item.id) === String(state.editingNoticeId); }) || null;
-    }
-    var showForm = admin && (state.noticeFormOpen || !!editingNotice);
-
-    var listHtml = '';
-    if (!total) {
-      listHtml = '<div class="notice-empty">Nenhum aviso publicado no mural no momento.</div>';
+    if (sort === 'recent') {
+      list.sort((a, b) => new Date(b.sort_date) - new Date(a.sort_date));
+    } else if (sort === 'role') {
+      const rank = (x) => (x.role === 'admin' ? 0 : (x._kind === 'profile' ? 1 : 2));
+      list.sort((a, b) => {
+        const diff = rank(a) - rank(b);
+        if (diff !== 0) return diff;
+        return String(a.display_name).localeCompare(String(b.display_name), 'pt-BR');
+      });
     } else {
-      listHtml = '<div class="notices-list">' + visibleNotices.map(renderNoticeItemHtml).join('') + '</div>';
+      list.sort((a, b) => String(a.display_name).localeCompare(String(b.display_name), 'pt-BR'));
     }
-
-    var moreHtml = '';
-    if (hasMore) {
-      var remaining = total - NOTICES_INITIAL_LIMIT;
-      moreHtml = (
-        '<div class="notices-more-wrap">' +
-          '<button type="button" class="btn btn-sm" id="btn-toggle-notices">' +
-            'Ver mais avisos (' + remaining + ' ' + (remaining === 1 ? 'restante' : 'restantes') + ')' +
-          '</button>' +
-        '</div>'
-      );
-    } else if (state.showAllNotices && total > NOTICES_INITIAL_LIMIT) {
-      moreHtml = (
-        '<div class="notices-more-wrap">' +
-          '<button type="button" class="btn btn-sm" id="btn-toggle-notices">Mostrar menos avisos</button>' +
-        '</div>'
-      );
-    }
-
-    return (
-      '<section class="board" aria-label="Mural de avisos">' +
-        '<div class="board-head">' +
-          '<div class="board-title-wrap">' +
-            '<span class="board-icon">' + ICONS.megafone + '</span>' +
-            '<div>' +
-              '<h3>Mural de Avisos</h3>' +
-              '<p class="board-sub">Comunicados e recados importantes publicados pela administração.</p>' +
-            '</div>' +
-          '</div>' +
-          (admin && !showForm ? '<button type="button" class="btn btn-primary btn-sm" id="btn-new-notice">+ Novo aviso</button>' : '') +
-        '</div>' +
-        (showForm ? renderNoticeFormHtml(editingNotice) : '') +
-        listHtml +
-        moreHtml +
-      '</section>'
-    );
+    return list;
   }
 
-  function bindNoticesEvents(container) {
-    var btnNew = $('#btn-new-notice', container);
-    if (btnNew) {
-      btnNew.addEventListener('click', function () {
-        state.editingNoticeId = null;
-        state.noticeFormOpen = true;
-        renderRoute();
-        setTimeout(function () {
-          var t = $('#notice-title');
-          if (t) t.focus();
-        }, 30);
+  function memberCardHtml(u) {
+    const isVisitor = u._kind === 'visitor';
+    const isAdm = !isVisitor && u.role === 'admin' && u.approved;
+    const statusClass = isAdm ? 'is-admin' : (!u.approved ? 'is-pending' : '');
+    const roleBadge = isVisitor
+      ? '<span class="role-pill visitor">Ficha de acesso</span>'
+      : isAdm
+        ? '<span class="role-pill admin">Admin</span>'
+        : (u.approved
+          ? '<span class="role-pill approved">Aluno aprovado</span>'
+          : '<span class="role-pill pending">Pendente</span>');
+
+    const email = u.email ? String(u.email).trim() : '';
+    const phone = u.display_phone ? formatPhone(u.display_phone) : '';
+    const wa = phone ? whatsappUrl(phone) : null;
+    const courseRoom = [u.course, u.classroom].filter(Boolean).join(' · ');
+
+    return `
+      <article class="member-card ${statusClass}">
+        <div class="member-top">
+          <div class="member-avatar" aria-hidden="true">${esc(initials(u.display_name))}</div>
+          <div class="member-info">
+            <h3 title="${esc(u.display_name)}">${esc(u.display_name)}</h3>
+            <div class="member-badges">
+              ${roleBadge}
+              <span class="hint">${isVisitor ? 'atualizado em' : 'desde'} ${esc(fmtDate(u.sort_date))}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="member-contacts">
+          <div class="contact-row">
+            ${icon('mail')}
+            <span title="${esc(email || 'Não informado')}">${esc(email || 'E-mail não informado')}</span>
+          </div>
+          <div class="contact-row">
+            ${icon('phone')}
+            <span>${esc(phone || 'WhatsApp/Celular não informado')}</span>
+          </div>
+          ${courseRoom ? `
+            <div class="contact-row">
+              ${icon('book')}
+              <span title="${esc(courseRoom)}">${esc(courseRoom)}</span>
+            </div>` : ''}
+        </div>
+
+        <div class="member-actions">
+          ${wa ? `<a class="btn btn-sm btn-whatsapp" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">${icon('external')}WhatsApp</a>` : ''}
+          ${phone ? `<button type="button" class="btn btn-sm" data-copy="${esc(phone)}" data-label="Celular">${icon('copy')}Celular</button>` : ''}
+          ${email ? `<button type="button" class="btn btn-sm" data-copy="${esc(email)}" data-label="E-mail">${icon('copy')}E-mail</button>` : ''}
+          ${isVisitor ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-delete-visitor="${esc(u.id)}" title="Remover ficha">${icon('x')}</button>` : ''}
+        </div>
+      </article>`;
+  }
+
+  function renderMembersGrid() {
+    const grid = $('#members-grid');
+    const count = $('#members-count');
+    if (!grid) return;
+
+    const list = filteredMembers();
+    if (count) {
+      count.hidden = list.length === 0;
+      count.textContent = list.length === 1 ? '1 registro encontrado' : `${list.length} registros encontrados`;
+    }
+
+    if (list.length === 0) {
+      grid.innerHTML = `
+        <div class="empty">
+          <h3>Nenhum registro encontrado</h3>
+          <p>Ajuste o filtro ou busque por outro nome, e-mail, curso ou número.</p>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = list.map(memberCardHtml).join('');
+  }
+
+  function renderMembers() {
+    if (!isAdmin()) {
+      location.hash = '#/home';
+      return;
+    }
+    state.memberFilters = { q: '', sort: 'az', tab: 'all' };
+    view.replaceChildren($('#tpl-members').content.cloneNode(true));
+
+    const pills = $('#members-filter-pills');
+    if (pills) {
+      pills.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-mfilter]');
+        if (!btn) return;
+        state.memberFilters.tab = btn.dataset.mfilter;
+        $$('#members-filter-pills .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderMembersGrid();
       });
     }
 
-    var btnToggleMore = $('#btn-toggle-notices', container);
-    if (btnToggleMore) {
-      btnToggleMore.addEventListener('click', function () {
-        state.showAllNotices = !state.showAllNotices;
-        renderRoute();
+    const memQ = $('#members-q');
+    if (memQ) {
+      memQ.addEventListener('input', (e) => {
+        state.memberFilters.q = e.target.value;
+        renderMembersGrid();
       });
     }
 
-    var btnCancel = $('#notice-cancel', container);
-    if (btnCancel) {
-      btnCancel.addEventListener('click', function () {
-        state.editingNoticeId = null;
-        state.noticeFormOpen = false;
-        renderRoute();
+    const memSort = $('#members-sort');
+    if (memSort) {
+      memSort.addEventListener('change', (e) => {
+        state.memberFilters.sort = e.target.value;
+        renderMembersGrid();
       });
     }
 
-    var form = $('#notice-form', container);
-    if (form) {
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        if (!canManageNotices()) return;
-
-        var title = $('#notice-title').value.trim();
-        var body = $('#notice-body').value.trim();
-        var pinned = $('#notice-pinned').checked;
-        var errEl = $('#notice-error');
-
-        if (!title || !body) {
-          errEl.textContent = 'Preencha o título e a mensagem do aviso.';
-          errEl.hidden = false;
+    const memGrid = $('#members-grid');
+    if (memGrid) {
+      memGrid.addEventListener('click', async (e) => {
+        const copyBtn = e.target.closest('[data-copy]');
+        if (copyBtn) {
+          const ok = await copyToClipboard(copyBtn.dataset.copy);
+          toast(ok ? `${copyBtn.dataset.label} copiado!` : 'Não foi possível copiar.', ok ? 'success' : 'error');
           return;
         }
-        errEl.hidden = true;
+        const delVisBtn = e.target.closest('[data-delete-visitor]');
+        if (delVisBtn) {
+          const vid = delVisBtn.dataset.deleteVisitor;
+          if (!window.confirm('Remover esta ficha de acesso da pasta?')) return;
+          delVisBtn.disabled = true;
+          const { error } = await sb.from('visitor_identities').delete().eq('id', vid);
+          if (error) {
+            delVisBtn.disabled = false;
+            return toast('Não foi possível remover a ficha.', 'error');
+          }
+          state.visitorIdentities = state.visitorIdentities.filter((x) => x.id !== vid);
+          renderMembersStats();
+          renderMembersGrid();
+          toast('Ficha removida.', 'success');
+        }
+      });
+      memGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
+    }
 
-        var submitBtn = $('#notice-submit');
-        submitBtn.disabled = true;
+    loadAllUsers(true).then(() => {
+      if (view.dataset.route === 'integrantes') {
+        renderMembersStats();
+        renderMembersGrid();
+      }
+    });
+  }
 
-        var authorName = (state.profile && (state.profile.full_name || state.profile.email)) || 'Administração';
-        var nowIso = new Date().toISOString();
-        var res;
+  // ---------- Aprovação / recusa de alunos (apenas admins) ----------
+  function renderPendingUsers() {
+    const box = $('#pending-users-list');
+    const countEl = $('#users-mod-count');
+    if (!box) return;
 
-        if (state.editingNoticeId) {
-          res = await sb.from('notices').update({
-            title: title,
-            body: body,
-            pinned: pinned,
-            updated_at: nowIso
-          }).eq('id', state.editingNoticeId);
-        } else {
-          res = await sb.from('notices').insert({
-            title: title,
-            body: body,
-            pinned: pinned,
-            author_name: authorName,
-            created_by: state.session && state.session.user ? state.session.user.id : null,
-            created_at: nowIso,
-            updated_at: nowIso
+    const list = state.pendingUsers;
+    if (countEl) {
+      countEl.textContent = list.length === 1 ? '1 aluno aguardando' : `${list.length} alunos aguardando`;
+    }
+
+    if (list.length === 0) {
+      box.innerHTML = '<p class="hint">Nenhuma solicitação de cadastro pendente no momento.</p>';
+      return;
+    }
+
+    box.innerHTML = list.map((u) => {
+      const extra = [u.email, u.phone ? formatPhone(u.phone) : ''].filter(Boolean).join(' · ');
+      return `
+        <div class="pending-user-row">
+          <div>
+            <strong>${esc(u.name || 'Aluno')}</strong>
+            ${extra ? `<small style="display:block;color:var(--accent)">${esc(extra)}</small>` : ''}
+            <small style="display:block;color:var(--muted)">Solicitado em ${esc(fmtDateTime(u.created_at))}</small>
+          </div>
+          <div style="display:flex;gap:.45rem">
+            <button type="button" class="btn btn-primary btn-sm" data-user-action="approve" data-id="${esc(u.id)}">${icon('check')}Aprovar entrada</button>
+            <button type="button" class="btn btn-danger btn-sm" data-user-action="reject" data-id="${esc(u.id)}">${icon('x')}Recusar</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function approveUser(userId, btn) {
+    if (!isAdmin()) return toast('Apenas administradores podem aprovar alunos.', 'error');
+    btn.disabled = true;
+    const { error } = await sb.from('profiles').update({ approved: true }).eq('id', userId);
+    btn.disabled = false;
+    if (error) return toast(`Não foi possível aprovar: ${formatSupabaseError(error)}`, 'error');
+
+    const approvedUser = state.pendingUsers.find((u) => u.id === userId);
+    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
+    if (approvedUser) {
+      approvedUser.approved = true;
+      state.usersList.push(approvedUser);
+    }
+    updateAdminNav();
+    renderPendingUsers();
+    toast('Aluno aprovado!', 'success');
+  }
+
+  async function rejectUser(userId, btn) {
+    if (!isAdmin()) return toast('Apenas administradores podem recusar cadastros.', 'error');
+    const target = state.pendingUsers.find((u) => u.id === userId);
+    if (!window.confirm(`Recusar e remover a solicitação de "${target?.name || 'aluno'}"?`)) return;
+    btn.disabled = true;
+    const { error } = await sb.rpc('reject_user', { target: userId });
+    btn.disabled = false;
+    if (error) return toast(`Não foi possível recusar: ${formatSupabaseError(error)}`, 'error');
+
+    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
+    state.allProfiles = state.allProfiles.filter((u) => u.id !== userId);
+    updateAdminNav();
+    renderPendingUsers();
+    toast('Solicitação recusada e conta removida.', 'success');
+  }
+
+  // ---------- Dados: Mural de Avisos ----------
+  async function loadNotices() {
+    const { data, error } = await sb.from('notices').select('*')
+      .order('pinned', { ascending: false })
+      .order('updated_at', { ascending: false })
+      .limit(50);
+    if (error) {
+      console.error(error);
+      state.notices = [];
+    } else {
+      state.notices = data || [];
+    }
+    state.noticesLoaded = true;
+  }
+
+  function sortNotices() {
+    state.notices.sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return new Date(b.updated_at) - new Date(a.updated_at);
+    });
+  }
+
+  function openNoticeForm(notice = null) {
+    if (!isAdmin()) return;
+    const form = $('#notice-form');
+    if (!form) return;
+    setError(form, '');
+    form.hidden = false;
+    const titleEl = $('#notice-form-title');
+    if (titleEl) titleEl.textContent = notice ? 'Editar aviso' : 'Novo aviso no mural';
+    form.elements.id.value = notice ? notice.id : '';
+    form.elements.title.value = notice ? notice.title : '';
+    form.elements.content.value = notice ? notice.content : '';
+    form.elements.link.value = notice && notice.link_url ? notice.link_url : '';
+    form.elements.pinned.checked = Boolean(notice && notice.pinned);
+    form.elements.title.focus();
+  }
+
+  function closeNoticeForm() {
+    const form = $('#notice-form');
+    if (!form) return;
+    form.reset();
+    form.elements.id.value = '';
+    setError(form, '');
+    form.hidden = true;
+  }
+
+  function renderBoard() {
+    const section = $('#board-section');
+    const listEl = $('#notices-list');
+    const newBtn = $('#new-notice-btn');
+    const moreWrap = $('#notices-more-wrap');
+    const moreBtn = $('#notices-more-btn');
+    if (!section || !listEl) return;
+
+    const admin = isAdmin();
+    if (newBtn) newBtn.hidden = !admin;
+
+    if (!admin && state.notices.length === 0) {
+      section.hidden = true;
+      return;
+    }
+
+    section.hidden = false;
+    sortNotices();
+
+    if (state.notices.length === 0) {
+      listEl.innerHTML = '<div class="notice-empty">Nenhum aviso publicado no mural ainda. Clique em <strong>+ Novo aviso</strong> para publicar o primeiro.</div>';
+      if (moreWrap) moreWrap.hidden = true;
+      return;
+    }
+
+    const pinned = state.notices.filter((n) => n.pinned);
+    const regular = state.notices.filter((n) => !n.pinned);
+    const maxRegular = 3;
+    const visible = state.noticesExpanded
+      ? state.notices
+      : [...pinned, ...regular.slice(0, maxRegular)];
+    const hiddenCount = state.notices.length - visible.length;
+
+    if (moreWrap && moreBtn) {
+      if (regular.length > maxRegular) {
+        moreWrap.hidden = false;
+        moreBtn.textContent = state.noticesExpanded
+          ? 'Mostrar menos avisos'
+          : `Ver mais ${hiddenCount} ${hiddenCount === 1 ? 'aviso' : 'avisos'}`;
+      } else {
+        moreWrap.hidden = true;
+      }
+    }
+
+    listEl.innerHTML = visible.map((n) => {
+      const link = n.link_url ? safeUrl(n.link_url) : null;
+      return `
+        <article class="notice-item${n.pinned ? ' pinned' : ''}">
+          <div class="notice-top">
+            <div class="notice-title-row">
+              ${n.pinned ? '<span class="pin-tag">Fixado</span>' : ''}
+              <h4>${esc(n.title)}</h4>
+            </div>
+            ${link ? `<a class="btn btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}Abrir link</a>` : ''}
+          </div>
+          <p class="notice-body">${esc(n.content)}</p>
+          <div class="notice-foot">
+            <div class="notice-meta">
+              <span>por ${esc(n.author_name || 'Admin')}</span>
+              <span class="notice-updated">${icon('clock')}Atualizado em ${esc(fmtDateTime(n.updated_at))}</span>
+            </div>
+            ${admin ? `
+              <div class="notice-actions">
+                <button type="button" class="btn btn-sm" data-notice-action="edit" data-id="${esc(n.id)}">${icon('edit')}Editar</button>
+                <button type="button" class="btn btn-sm btn-danger" data-notice-action="delete" data-id="${esc(n.id)}" aria-label="Excluir aviso ${esc(n.title)}" title="Excluir aviso">${icon('x')}Excluir</button>
+              </div>` : ''}
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  async function saveNotice(e) {
+    e.preventDefault();
+    if (!isAdmin() || !state.user) return toast('Apenas os administradores podem mexer no mural.', 'error');
+    const form = e.currentTarget;
+    setError(form, '');
+
+    const id = form.elements.id.value.trim();
+    const title = form.elements.title.value.trim();
+    const content = form.elements.content.value.trim();
+    const rawLink = form.elements.link.value.trim();
+    const pinned = form.elements.pinned.checked;
+
+    if (title.length < 2) return setError(form, 'Digite um título para o aviso.');
+    if (content.length < 2) return setError(form, 'Escreva a mensagem do aviso.');
+    const link = rawLink ? safeUrl(rawLink) : null;
+    if (rawLink && !link) return setError(form, 'Digite um link válido começando com http:// ou https://.');
+
+    const btn = $('button[type="submit"]', form);
+    setBusy(btn, true, 'Salvando…');
+
+    if (id) {
+      const { data, error } = await sb.from('notices')
+        .update({ title, content, link_url: link, pinned })
+        .eq('id', id)
+        .select('*')
+        .maybeSingle();
+      setBusy(btn, false);
+      if (error || !data) return setError(form, 'Não foi possível atualizar o aviso.');
+      state.notices = state.notices.map((x) => (x.id === id ? data : x));
+      closeNoticeForm();
+      renderBoard();
+      toast('Aviso atualizado!', 'success');
+    } else {
+      const { data, error } = await sb.from('notices')
+        .insert({
+          user_id: state.user.id,
+          author_name: state.profile?.name || 'Admin',
+          title,
+          content,
+          link_url: link,
+          pinned,
+        })
+        .select('*')
+        .maybeSingle();
+      setBusy(btn, false);
+      if (error || !data) return setError(form, 'Não foi possível publicar o aviso.');
+      state.notices.unshift(data);
+      closeNoticeForm();
+      renderBoard();
+      toast('Aviso publicado no mural!', 'success');
+    }
+  }
+
+  async function deleteNotice(id, btn) {
+    if (!isAdmin()) return toast('Apenas os administradores podem excluir avisos.', 'error');
+    const n = state.notices.find((x) => x.id === id);
+    if (!n) return;
+    if (!window.confirm(`Excluir o aviso "${n.title}"?`)) return;
+    btn.disabled = true;
+    const { data, error } = await sb.from('notices').delete().eq('id', id).select('id');
+    if (error || !data || data.length === 0) {
+      btn.disabled = false;
+      return toast('Não foi possível excluir este aviso.', 'error');
+    }
+    state.notices = state.notices.filter((x) => x.id !== id);
+    renderBoard();
+    toast('Aviso excluído.', 'success');
+  }
+
+  // ---------- Checklist de alunos (Privacidade) ----------
+  function renderUsersChecklist(container, selectedSet, excludeUserId, filterTerm = '') {
+    if (!container) return;
+    const term = filterTerm.trim().toLowerCase();
+    const candidates = state.usersList.filter((u) =>
+      u.id !== excludeUserId
+      && u.role !== 'admin'
+      && u.approved
+      && (!term || (u.name || '').toLowerCase().includes(term))
+    );
+
+    if (candidates.length === 0) {
+      container.innerHTML = '<p class="hint" style="padding:.5rem;">Nenhum aluno encontrado.</p>';
+      return;
+    }
+
+    container.innerHTML = candidates.map((u) => `
+      <label class="user-check-item">
+        <input type="checkbox" value="${esc(u.id)}" ${selectedSet.has(u.id) ? 'checked' : ''}>
+        <span>${esc(u.name || 'Aluno')}</span>
+      </label>
+    `).join('');
+  }
+
+  // ---------- Modal de gerenciamento de acesso ----------
+  const accessModal = $('#access-modal');
+  let modalPost = null;
+  let modalSelected = new Set();
+
+  function openModalElement(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.setAttribute('open', '');
+  }
+
+  function closeModalElement(dlg) {
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
+  }
+
+  async function openAccessModal(postId) {
+    const p = findPostById(postId);
+    if (!p || !canManageAccess(p)) return;
+    modalPost = p;
+    modalSelected = new Set();
+
+    const titleEl = $('#access-modal-title');
+    if (titleEl) titleEl.textContent = `Acesso: ${p.title}`;
+    const listEl = $('#access-users-list');
+    const searchEl = $('#access-search');
+    if (searchEl) searchEl.value = '';
+    if (listEl) listEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando alunos…</p>';
+    openModalElement(accessModal);
+
+    await loadAllUsers();
+    const { data, error } = await sb.from('post_access').select('user_id').eq('post_id', p.id);
+    if (!error && data) {
+      data.forEach((row) => modalSelected.add(row.user_id));
+    }
+
+    renderUsersChecklist(listEl, modalSelected, p.user_id, '');
+  }
+
+  const accessSearchEl = $('#access-search');
+  if (accessSearchEl) {
+    accessSearchEl.addEventListener('input', (e) => {
+      if (!modalPost) return;
+      renderUsersChecklist($('#access-users-list'), modalSelected, modalPost.user_id, e.target.value);
+    });
+  }
+
+  const accessUsersListEl = $('#access-users-list');
+  if (accessUsersListEl) {
+    accessUsersListEl.addEventListener('change', (e) => {
+      if (e.target.type !== 'checkbox') return;
+      if (e.target.checked) modalSelected.add(e.target.value);
+      else modalSelected.delete(e.target.value);
+    });
+  }
+
+  const closeAccessModalBtn = $('#close-access-modal');
+  if (closeAccessModalBtn) closeAccessModalBtn.addEventListener('click', () => closeModalElement(accessModal));
+
+  const cancelAccessBtn = $('#cancel-access-btn');
+  if (cancelAccessBtn) cancelAccessBtn.addEventListener('click', () => closeModalElement(accessModal));
+
+  const saveAccessBtn = $('#save-access-btn');
+  if (saveAccessBtn) {
+    saveAccessBtn.addEventListener('click', async () => {
+      if (!modalPost) return;
+      setBusy(saveAccessBtn, true, 'Salvando…');
+
+      const { error: delErr } = await sb.from('post_access').delete().eq('post_id', modalPost.id);
+      if (delErr) {
+        setBusy(saveAccessBtn, false);
+        return toast(`Não foi possível atualizar as permissões: ${formatSupabaseError(delErr)}`, 'error');
+      }
+
+      const rows = Array.from(modalSelected).map((uid) => ({ post_id: modalPost.id, user_id: uid }));
+      if (rows.length > 0) {
+        const { error: insErr } = await sb.from('post_access').insert(rows);
+        if (insErr) {
+          setBusy(saveAccessBtn, false);
+          return toast(`Erro ao salvar alunos selecionados: ${formatSupabaseError(insErr)}`, 'error');
+        }
+      }
+
+      setBusy(saveAccessBtn, false);
+      closeModalElement(accessModal);
+      toast('Permissões de acesso atualizadas!', 'success');
+    });
+  }
+
+  // ---------- Dados: Materiais ----------
+  function getCoverUrl(path) {
+    const entry = state.covers[path];
+    if (!entry) return null;
+    if (typeof entry === 'string') return entry;
+    return Date.now() < entry.expiresAt ? entry.url : null;
+  }
+
+  async function attachCovers(items) {
+    const now = Date.now();
+    const paths = items
+      .map((p) => p.cover_path)
+      .filter((path) => path && !getCoverUrl(path));
+    if (!paths.length) return;
+    const unique = [...new Set(paths)];
+    const { data: signed } = await sb.storage.from(BUCKET).createSignedUrls(unique, 3600);
+    (signed || []).forEach((s) => {
+      if (s.signedUrl && !s.error) {
+        state.covers[s.path] = { url: s.signedUrl, expiresAt: now + 3500 * 1000 };
+      }
+    });
+  }
+
+  async function loadPosts() {
+    const { data, error } = await sb.from('posts').select('*')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false }).limit(500);
+    if (error) {
+      console.error(error);
+      toast('Não foi possível carregar os materiais.', 'error');
+      state.posts = [];
+    } else {
+      state.posts = data || [];
+    }
+
+    await attachCovers(state.posts);
+    state.loaded = true;
+  }
+
+  async function loadPendingPosts() {
+    if (!isAdmin()) {
+      state.pendingPosts = [];
+      state.pendingLoaded = true;
+      updateAdminNav();
+      return;
+    }
+    const { data, error } = await sb.from('posts').select('*')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false }).limit(500);
+    if (error) {
+      console.error(error);
+      toast('Não foi possível carregar os envios pendentes.', 'error');
+      state.pendingPosts = [];
+    } else {
+      state.pendingPosts = data || [];
+    }
+
+    await attachCovers(state.pendingPosts);
+    state.pendingLoaded = true;
+    updateAdminNav();
+  }
+
+  function findPostById(id) {
+    return state.posts.find((x) => x.id === id) || state.pendingPosts.find((x) => x.id === id);
+  }
+
+  async function downloadPost(id, btn) {
+    const p = findPostById(id);
+    if (!p || !p.file_path) return;
+    btn.disabled = true;
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(p.file_path, 120, { download: p.file_name || true });
+    btn.disabled = false;
+    if (error || !data || !data.signedUrl) return toast('Não foi possível baixar o arquivo.', 'error');
+    window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+  }
+
+  async function copyPostLink(id) {
+    const p = findPostById(id);
+    const link = p && p.link_url ? safeUrl(p.link_url) : null;
+    if (!link) return toast('Este material não possui link externo.', 'error');
+    const ok = await copyToClipboard(link);
+    toast(ok ? 'Link copiado para a área de transferência!' : 'Não foi possível copiar o link.', ok ? 'success' : 'error');
+  }
+
+  async function approvePost(id, btn) {
+    if (!isAdmin()) return toast('Apenas os administradores podem aprovar envios.', 'error');
+    const p = state.pendingPosts.find((x) => x.id === id);
+    if (!p) return;
+    btn.disabled = true;
+    const { data, error } = await sb.from('posts')
+      .update({ status: 'approved' })
+      .eq('id', id)
+      .select('*')
+      .maybeSingle();
+    btn.disabled = false;
+    if (error || !data) return toast('Não foi possível aprovar este material.', 'error');
+
+    state.pendingPosts = state.pendingPosts.filter((x) => x.id !== id);
+    if (!state.posts.some((x) => x.id === id)) state.posts.unshift(data);
+    updateAdminNav();
+    renderModerationGrid();
+    toast('Material aprovado e publicado!', 'success');
+  }
+
+  async function deletePost(id, btn, fromModeration = false) {
+    if (!canDelete()) return toast('Apenas os administradores podem excluir publicações.', 'error');
+    const p = findPostById(id);
+    if (!p) return;
+    const msg = fromModeration
+      ? `Recusar e excluir "${p.title}"? O arquivo será removido permanentemente.`
+      : `Excluir "${p.title}"? Essa ação não pode ser desfeita.`;
+    if (!window.confirm(msg)) return;
+    btn.disabled = true;
+    const { data, error } = await sb.from('posts').delete().eq('id', id).select('id');
+    if (error || !data || data.length === 0) {
+      btn.disabled = false;
+      return toast('Você não tem permissão para excluir este item.', 'error');
+    }
+    const paths = [p.file_path, p.cover_path].filter(Boolean);
+    if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+    state.posts = state.posts.filter((x) => x.id !== id);
+    state.pendingPosts = state.pendingPosts.filter((x) => x.id !== id);
+    updateAdminNav();
+    if (fromModeration) renderModerationGrid();
+    else renderGrid();
+    toast(fromModeration ? 'Envio recusado e removido.' : 'Publicação excluída.', 'success');
+  }
+
+  // ---------- Roteador ----------
+  const view = $('#view');
+
+  function currentRoute() {
+    const r = location.hash.replace(/^#\/?/, '').split('?')[0];
+    if (r === 'inicio') return 'home';
+    if ((r === 'moderacao' || r === 'integrantes') && !isAdmin()) return 'home';
+    return ROUTES.includes(r) ? r : 'home';
+  }
+
+  function route() {
+    if (!view) return;
+    const r = currentRoute();
+    const rawR = location.hash.replace(/^#\/?/, '').split('?')[0];
+    if ((rawR === 'moderacao' || rawR === 'integrantes') && !isAdmin()) {
+      history.replaceState(null, '', '#/home');
+    }
+    $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
+    syncFabState(r);
+    closeMenu();
+    window.scrollTo(0, 0);
+    syncScrollUi();
+    view.dataset.route = r;
+
+    const pageTitle = r === 'integrantes'
+      ? 'Integrantes'
+      : r === 'moderacao'
+        ? 'Moderação'
+        : r === 'enviar'
+          ? 'Enviar material'
+          : r === 'sobre'
+            ? 'Sobre'
+            : r === 'home'
+              ? 'Home'
+              : PAGES[r].title;
+    document.title = `${pageTitle} · ${SITE}`;
+
+    if (r === 'integrantes') renderMembers();
+    else if (r === 'moderacao') renderModeration();
+    else if (r === 'enviar') renderUpload();
+    else if (r === 'sobre') renderAbout();
+    else renderList(r);
+  }
+  window.addEventListener('hashchange', route);
+
+  // ---------- Busca global (no topo) ----------
+  const globalQ = $('#global-q');
+  const isListRoute = () => LIST_ROUTES.includes(currentRoute());
+
+  if (globalQ) {
+    globalQ.addEventListener('input', () => {
+      state.filters.q = globalQ.value;
+      if (isListRoute() && state.loaded) renderGrid();
+    });
+
+    globalQ.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!isListRoute()) location.hash = '#/home';
+      else globalQ.blur();
+    });
+  }
+
+  // ---------- Atualizações automáticas ----------
+  setInterval(async () => {
+    if (!isAdmin() || document.hidden || !view) return;
+    await Promise.all([loadPendingPosts(), loadAllUsers(true)]);
+    updateAdminNav();
+    if (view.dataset.route === 'moderacao') {
+      renderModerationGrid();
+      renderPendingUsers();
+    }
+  }, 60000);
+
+  // ---------- Página: listagem ----------
+  function renderList(r) {
+    const page = PAGES[r];
+    state.filters.cat = r === 'home' ? 'all' : r;
+
+    view.replaceChildren($('#tpl-list').content.cloneNode(true));
+    const firstName = ((state.profile && state.profile.name) || '').trim().split(/\s+/)[0];
+    const eyebrowEl = $('#list-eyebrow');
+    const titleEl = $('#list-title');
+    const subEl = $('#list-sub');
+    if (eyebrowEl) {
+      eyebrowEl.textContent = r === 'home' && firstName && firstName !== 'Visitante'
+        ? `Campus III · Letras · Olá, ${firstName}`
+        : page.eyebrow;
+    }
+    if (titleEl) titleEl.textContent = page.title;
+    if (subEl) subEl.textContent = page.sub;
+
+    const sortEl = $('#sort');
+    if (sortEl) {
+      sortEl.value = state.filters.sort;
+      sortEl.addEventListener('change', (e) => { state.filters.sort = e.target.value; renderGrid(); });
+    }
+
+    if (r === 'home') {
+      const newNoticeBtn = $('#new-notice-btn');
+      const cancelNoticeBtn = $('#cancel-notice-btn');
+      const noticeForm = $('#notice-form');
+      const moreBtn = $('#notices-more-btn');
+      const noticesList = $('#notices-list');
+      const shortcuts = $('#shortcuts');
+
+      if (newNoticeBtn) newNoticeBtn.addEventListener('click', () => openNoticeForm());
+      if (cancelNoticeBtn) cancelNoticeBtn.addEventListener('click', closeNoticeForm);
+      if (noticeForm) noticeForm.addEventListener('submit', saveNotice);
+      if (moreBtn) {
+        moreBtn.addEventListener('click', () => {
+          state.noticesExpanded = !state.noticesExpanded;
+          renderBoard();
+        });
+      }
+      if (noticesList) {
+        noticesList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-notice-action]');
+          if (!btn) return;
+          const id = btn.dataset.id;
+          if (btn.dataset.noticeAction === 'edit') {
+            const item = state.notices.find((x) => x.id === id);
+            if (item) openNoticeForm(item);
+          } else if (btn.dataset.noticeAction === 'delete') {
+            deleteNotice(id, btn);
+          }
+        });
+      }
+
+      if (state.noticesLoaded) {
+        renderBoard();
+      } else {
+        loadNotices().then(() => { if (view.dataset.route === 'home') renderBoard(); });
+      }
+
+      if (shortcuts) {
+        shortcuts.hidden = false;
+        renderShortcuts();
+      }
+    }
+
+    const gridEl = $('#grid');
+    if (gridEl) {
+      gridEl.addEventListener('click', onGridClick);
+      if (state.loaded) {
+        renderGrid();
+      } else {
+        gridEl.innerHTML = '<div class="skeleton"></div>'.repeat(6);
+        loadPosts().then(() => { if (view.dataset.route === r) renderGrid(); });
+      }
+    }
+  }
+
+  function renderShortcuts() {
+    const box = $('#shortcuts');
+    if (!box || box.hidden) return;
+    box.innerHTML = Object.entries(CATS).map(([key, meta]) => {
+      const total = state.posts.filter((p) => p.category === key).length;
+      const info = !state.loaded ? '&nbsp;' : total === 1 ? '1 material' : `${total} materiais`;
+      return `
+        <a class="shortcut" href="#/${key}" data-cat="${key}">
+          <span class="shortcut-icon">${icon(key)}</span>
+          <span class="shortcut-text"><strong>${esc(meta.label)}</strong><small>${info}</small></span>
+        </a>`;
+    }).join('');
+  }
+
+  function filteredPosts() {
+    const { q, sort, cat } = state.filters;
+    const term = q.trim().toLowerCase();
+    const list = state.posts.filter((p) =>
+      (cat === 'all' || p.category === cat)
+      && (!term || [
+        p.title, p.description, p.author_name,
+        p.student_name, p.teacher_name, p.course_name, p.work_date, p.materials_used, p.academic_notes,
+      ].some((v) => (v || '').toLowerCase().includes(term))));
+    if (sort === 'old') list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    else if (sort === 'az') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
+    else list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    return list;
+  }
+
+  function buildCatalogRows(p) {
+    const entries = [
+      { label: 'Aluno(a) / Autor(a)', val: p.student_name },
+      { label: 'Professora / Orientadora', val: p.teacher_name },
+      { label: 'Curso específico', val: p.course_name },
+      { label: 'Data de criação', val: p.work_date },
+      { label: 'Material / Recursos utilizados', val: p.materials_used },
+      { label: 'Observações acadêmicas', val: p.academic_notes },
+    ].filter((item) => item.val && String(item.val).trim() !== '');
+
+    if (!entries.length) return '';
+    return entries.map((item) => `
+      <div class="detail-row">
+        <strong>${esc(item.label)}</strong>
+        <span>${esc(item.val)}</span>
+      </div>`).join('');
+  }
+
+  function cardHtml(p) {
+    const cat = CATS[p.category] ? p.category : 'estagio';
+    const meta = CATS[cat];
+    const cover = getCoverUrl(p.cover_path);
+    const link = p.link_url ? safeUrl(p.link_url) : null;
+    const size = p.file_size ? fmtSize(p.file_size) : '';
+    const isPriv = p.visibility === 'private';
+    const detailsHtml = buildCatalogRows(p);
+    const detailsId = `details-${esc(p.id)}`;
+
+    return `
+      <article class="card" data-cat="${cat}">
+        <div class="card-cover">
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
+          <span class="badge">${icon(cat)}${esc(meta.label)}</span>
+          ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
+        </div>
+        <div class="card-body">
+          <h3>${esc(p.title)}</h3>
+          ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
+          <div class="meta">
+            <span>por ${esc(p.student_name || p.author_name || 'Aluno')}</span>
+            <span>${esc(fmtDate(p.created_at))}</span>
+            ${size ? `<span>${esc(size)}</span>` : ''}
+          </div>
+          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
+        </div>
+        <div class="card-actions">
+          ${link ? `<a class="btn btn-primary btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
+          ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
+          ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
+          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
+          ${canManageAccess(p) ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso de ${esc(p.title)}" title="Gerenciar quem tem acesso">${icon('users')}</button>` : ''}
+          ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
+        </div>
+      </article>`;
+  }
+
+  function renderGrid() {
+    const grid = $('#grid');
+    if (!grid) return;
+    renderShortcuts();
+    const list = filteredPosts();
+    const count = $('#count');
+    if (count) {
+      count.hidden = list.length === 0;
+      count.textContent = list.length === 1 ? '1 material' : `${list.length} materiais`;
+    }
+
+    if (list.length === 0) {
+      let title = 'Nada encontrado';
+      let text = 'Tente buscar com outras palavras.';
+      if (state.posts.length === 0) {
+        title = 'Ainda não há materiais aqui';
+        text = 'Seja o primeiro a compartilhar! Use o botão flutuante Enviar.';
+      } else if (!state.filters.q.trim()) {
+        title = 'Nada por aqui ainda';
+        text = 'Ainda não há materiais nesta categoria. Use o botão flutuante Enviar para publicar o primeiro.';
+      }
+      grid.innerHTML = `
+        <div class="empty">
+          <h3>${esc(title)}</h3>
+          <p>${esc(text)}</p>
+        </div>`;
+      return;
+    }
+    grid.innerHTML = list.map(cardHtml).join('');
+  }
+
+  function toggleCardDetails(btn) {
+    const target = document.getElementById(btn.dataset.target);
+    if (!target) return;
+    const willOpen = target.hidden;
+    target.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', String(willOpen));
+    btn.innerHTML = `${icon('info')}${willOpen ? 'Ocultar' : 'Detalhes'}`;
+  }
+
+  function onGridClick(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
+    if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
+    if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
+    if (btn.dataset.action === 'access') openAccessModal(btn.dataset.id);
+    if (btn.dataset.action === 'delete') deletePost(btn.dataset.id, btn, false);
+  }
+
+  // ---------- Página: moderação (apenas admins) ----------
+  function moderationCardHtml(p) {
+    const cat = CATS[p.category] ? p.category : 'estagio';
+    const meta = CATS[cat];
+    const cover = getCoverUrl(p.cover_path);
+    const link = p.link_url ? safeUrl(p.link_url) : null;
+    const size = p.file_size ? fmtSize(p.file_size) : '';
+    const isPriv = p.visibility === 'private';
+    const detailsHtml = buildCatalogRows(p);
+    const detailsId = `mod-details-${esc(p.id)}`;
+
+    return `
+      <article class="card" data-cat="${cat}">
+        <div class="card-cover">
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
+          <span class="badge">${icon(cat)}${esc(meta.label)}</span>
+          ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
+        </div>
+        <div class="card-body">
+          <h3>${esc(p.title)}</h3>
+          ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
+          <div class="meta">
+            <span>por ${esc(p.student_name || p.author_name || 'Aluno')}</span>
+            <span>${esc(fmtDate(p.created_at))}</span>
+            ${size ? `<span>${esc(size)}</span>` : ''}
+          </div>
+          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
+        </div>
+        <div class="card-actions">
+          ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
+          ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
+          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
+          ${isPriv ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso" title="Ver/editar alunos liberados">${icon('users')}</button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
+          <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
+        </div>
+      </article>`;
+  }
+
+  function renderModerationGrid() {
+    const grid = $('#mod-grid');
+    if (!grid) return;
+    const list = state.pendingPosts;
+    const count = $('#mod-count');
+    if (count) {
+      count.hidden = list.length === 0;
+      count.textContent = list.length === 1 ? '1 envio pendente' : `${list.length} envios pendentes`;
+    }
+
+    if (list.length === 0) {
+      grid.innerHTML = `
+        <div class="empty">
+          <h3>Nenhum envio pendente</h3>
+          <p>Todos os envios já foram revisados.</p>
+        </div>`;
+      return;
+    }
+    grid.innerHTML = list.map(moderationCardHtml).join('');
+  }
+
+  function onModerationClick(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
+    const id = btn.dataset.id;
+    if (btn.dataset.action === 'download') downloadPost(id, btn);
+    if (btn.dataset.action === 'access') openAccessModal(id);
+    if (btn.dataset.action === 'approve') approvePost(id, btn);
+    if (btn.dataset.action === 'reject') deletePost(id, btn, true);
+  }
+
+  function renderModeration() {
+    if (!isAdmin()) {
+      location.hash = '#/home';
+      return;
+    }
+    view.replaceChildren($('#tpl-moderation').content.cloneNode(true));
+    const modGrid = $('#mod-grid');
+    if (modGrid) modGrid.addEventListener('click', onModerationClick);
+
+    const pendingUsersEl = $('#pending-users-list');
+    if (pendingUsersEl) {
+      pendingUsersEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-user-action]');
+        if (!btn) return;
+        if (btn.dataset.userAction === 'approve') approveUser(btn.dataset.id, btn);
+        if (btn.dataset.userAction === 'reject') rejectUser(btn.dataset.id, btn);
+      });
+    }
+
+    loadAllUsers(true).then(() => {
+      if (view.dataset.route === 'moderacao') {
+        updateAdminNav();
+        renderPendingUsers();
+      }
+    });
+
+    if (state.pendingLoaded) {
+      renderModerationGrid();
+    } else if (modGrid) {
+      modGrid.innerHTML = '<div class="skeleton"></div>'.repeat(3);
+      loadPendingPosts().then(() => { if (view.dataset.route === 'moderacao') renderModerationGrid(); });
+    }
+  }
+
+  // ---------- Página: enviar ----------
+  let uploadSelectedUsers = new Set();
+
+  function renderUpload() {
+    view.replaceChildren($('#tpl-upload').content.cloneNode(true));
+    uploadSelectedUsers = new Set();
+
+    const form = $('#form-upload');
+    const select = $('#up-category');
+    if (!form || !select) return;
+
+    select.innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+
+    const uploadLead = $('#upload-lead');
+    const uploadSubmitBtn = $('#upload-submit-btn');
+    if (isAdmin()) {
+      if (uploadLead) uploadLead.textContent = 'Publique um arquivo, um link, ou ambos diretamente no Blog letras campus III.';
+      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Publicar agora';
+    } else {
+      if (uploadLead) uploadLead.textContent = 'Envie um arquivo, um link, ou ambos. Após aprovação da administração, o material ficará visível no site.';
+      if (uploadSubmitBtn) uploadSubmitBtn.textContent = 'Enviar para aprovação';
+    }
+
+    const idBox = $('#visitor-identity-box');
+    const savedHint = $('#visitor-identity-saved-hint');
+    const idFieldsWrap = $('#visitor-identity-fields');
+    if (state.user && idBox) {
+      idBox.hidden = true;
+    } else if (idBox) {
+      const saved = getSavedVisitorIdentity();
+      if (saved && saved.email) {
+        if (form.elements.visitor_email) form.elements.visitor_email.value = saved.email || '';
+        if (form.elements.visitor_name) form.elements.visitor_name.value = saved.full_name || '';
+        if (form.elements.visitor_whatsapp) form.elements.visitor_whatsapp.value = saved.whatsapp || '';
+        if (form.elements.visitor_course) form.elements.visitor_course.value = saved.course || '';
+        if (form.elements.visitor_classroom) form.elements.visitor_classroom.value = saved.classroom || '';
+        if (savedHint) {
+          savedHint.hidden = false;
+          savedHint.innerHTML = `Identificação já registrada para <strong>${esc(saved.email)}</strong>. <button type="button" class="btn btn-sm" id="edit-visitor-id-btn" style="margin-left:.4rem;">Editar dados</button>`;
+        }
+        if (idFieldsWrap) idFieldsWrap.hidden = true;
+        const editBtn = $('#edit-visitor-id-btn');
+        if (editBtn && idFieldsWrap) {
+          editBtn.addEventListener('click', () => {
+            idFieldsWrap.hidden = false;
+            editBtn.hidden = true;
           });
         }
-
-        submitBtn.disabled = false;
-
-        if (res.error) {
-          errEl.textContent = res.error.message || 'Não foi possível salvar o aviso.';
-          errEl.hidden = false;
-          return;
-        }
-
-        state.editingNoticeId = null;
-        state.noticeFormOpen = false;
-        toast(res && !state.editingNoticeId ? 'Aviso salvo no mural.' : 'Aviso publicado no mural.', 'success');
-        await loadNotices();
-        renderRoute();
-      });
-    }
-
-    $$('.btn-notice-pin', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        if (!canManageNotices()) return;
-        var id = btn.getAttribute('data-id');
-        var notice = state.notices.find(function (n) { return String(n.id) === String(id); });
-        if (!notice) return;
-        var res = await sb.from('notices').update({
-          pinned: !notice.pinned,
-          updated_at: new Date().toISOString()
-        }).eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast(!notice.pinned ? 'Aviso fixado no topo.' : 'Aviso desafixado.', 'success');
-        await loadNotices();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-notice-edit', container).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (!canManageNotices()) return;
-        state.editingNoticeId = btn.getAttribute('data-id');
-        state.noticeFormOpen = true;
-        renderRoute();
-        setTimeout(function () {
-          var t = $('#notice-title');
-          if (t) t.focus();
-        }, 30);
-      });
-    });
-
-    $$('.btn-notice-del', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        if (!canManageNotices()) return;
-        if (!confirm('Excluir este aviso do mural?')) return;
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('notices').delete().eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        if (String(state.editingNoticeId) === String(id)) state.editingNoticeId = null;
-        toast('Aviso removido.', 'success');
-        await loadNotices();
-        renderRoute();
-      });
-    });
-  }
-
-  /* ---------- Filtragem, Catalogação e Cards ---------- */
-  function filterMaterials(list, opts) {
-    opts = opts || {};
-    var q = ((opts.query !== undefined ? opts.query : state.globalQuery) || '').trim().toLowerCase();
-    var cat = opts.category || 'all';
-    var sort = opts.sort || 'newest';
-
-    var out = list.filter(function (m) {
-      if (cat !== 'all' && m.category !== cat) return false;
-      if (!q) return true;
-      var hay = [
-        m.title, m.description, m.student_notes, m.author_name, m.category,
-        m.subject, m.semester, m.professor, m.authors, m.keywords,
-        m.course_level, m.resource_type, m.reference_note
-      ].filter(Boolean).join(' ').toLowerCase();
-      return hay.indexOf(q) !== -1;
-    });
-
-    out.sort(function (a, b) {
-      if (sort === 'oldest') return new Date(a.created_at) - new Date(b.created_at);
-      if (sort === 'title') return (a.title || '').localeCompare(b.title || '', 'pt-BR');
-      return new Date(b.created_at) - new Date(a.created_at);
-    });
-
-    return out;
-  }
-
-  function hasCatalogDetails(m) {
-    return !!(
-      m.student_notes || m.subject || m.semester || m.professor ||
-      m.course_level || m.resource_type || m.authors || m.publication_year ||
-      m.keywords || m.reference_note
-    );
-  }
-
-  function renderDetailsPanelHtml(m) {
-    var rows = [];
-    if (m.student_notes) rows.push('<div class="detail-row"><strong>Orientação para o aluno</strong><span>' + escapeHtml(m.student_notes) + '</span></div>');
-    if (m.subject) rows.push('<div class="detail-row"><strong>Disciplina / Componente</strong><span>' + escapeHtml(m.subject) + '</span></div>');
-    if (m.semester) rows.push('<div class="detail-row"><strong>Período / Semestre</strong><span>' + escapeHtml(m.semester) + '</span></div>');
-    if (m.professor) rows.push('<div class="detail-row"><strong>Docente / Responsável</strong><span>' + escapeHtml(m.professor) + '</span></div>');
-    if (m.course_level) rows.push('<div class="detail-row"><strong>Nível / Modalidade</strong><span>' + escapeHtml(m.course_level) + '</span></div>');
-    if (m.resource_type) rows.push('<div class="detail-row"><strong>Tipo de recurso</strong><span>' + escapeHtml(m.resource_type) + '</span></div>');
-    if (m.authors) rows.push('<div class="detail-row"><strong>Autoria</strong><span>' + escapeHtml(m.authors) + '</span></div>');
-    if (m.publication_year) rows.push('<div class="detail-row"><strong>Ano de publicação</strong><span>' + escapeHtml(String(m.publication_year)) + '</span></div>');
-    if (m.keywords) rows.push('<div class="detail-row"><strong>Palavras-chave</strong><span>' + escapeHtml(m.keywords) + '</span></div>');
-    if (m.reference_note) rows.push('<div class="detail-row"><strong>Referência / Observação</strong><span>' + escapeHtml(m.reference_note) + '</span></div>');
-    if (!rows.length) return '';
-    return '<div class="card-details" id="details-' + escapeAttr(m.id) + '">' + rows.join('') + '</div>';
-  }
-
-  function renderCard(m) {
-    var cat = CAT_MAP[m.category] || { slug: m.category, label: m.category || 'Material' };
-    var icon = ICONS[m.category] || ICONS.publicacoes;
-    var imgUrl = getMaterialImageUrl(m);
-    var fileHref = sanitizeUrl(m.file_url) || sanitizeUrl(m.external_url);
-    var isPrivate = m.visibility === 'private';
-    var hasDetails = hasCatalogDetails(m);
-    var isExpanded = !!state.expandedDetails[m.id];
-
-    var coverContent;
-    if (imgUrl) {
-      coverContent = '<img src="' + escapeAttr(imgUrl) + '" alt="' + escapeAttr(m.title) + '" loading="lazy" />';
-    } else {
-      coverContent = icon;
-    }
-
-    var actionBtn = '';
-    if (imgUrl) {
-      actionBtn = '<button type="button" class="btn btn-primary btn-sm btn-main btn-view-image" data-id="' + escapeAttr(m.id) + '">' + ICONS.eye + ' Ver imagem</button>';
-      if (fileHref && fileHref !== imgUrl) {
-        actionBtn += '<a class="btn btn-sm" href="' + escapeAttr(fileHref) + '" target="_blank" rel="noopener noreferrer">Abrir link</a>';
       }
-    } else if (fileHref) {
-      actionBtn = '<a class="btn btn-primary btn-sm btn-main" href="' + escapeAttr(fileHref) + '" target="_blank" rel="noopener noreferrer">Abrir material</a>';
     }
 
-    var detailsBtn = hasDetails
-      ? '<button type="button" class="btn btn-sm btn-details" data-id="' + escapeAttr(m.id) + '" aria-expanded="' + (isExpanded ? 'true' : 'false') + '" aria-controls="details-' + escapeAttr(m.id) + '">' + (isExpanded ? 'Ocultar info' : 'Mais info') + '</button>'
-      : '';
-
-    var delBtn = canModifyMaterial(m)
-      ? '<button type="button" class="btn btn-danger btn-sm btn-del" data-id="' + escapeAttr(m.id) + '" aria-label="Excluir material">Excluir</button>'
-      : '';
-
-    return (
-      '<article class="card" data-cat="' + escapeAttr(m.category) + '">' +
-        '<div class="card-cover' + (imgUrl ? ' is-viewable' : '') + '"' + (imgUrl ? ' data-view-id="' + escapeAttr(m.id) + '" title="Clique para ampliar no site"' : '') + '>' +
-          coverContent +
-          '<span class="badge">' + icon + escapeHtml(cat.label) + '</span>' +
-          (isPrivate ? '<span class="badge badge-private">Restrito</span>' : '') +
-        '</div>' +
-        '<div class="card-body">' +
-          '<h3>' + escapeHtml(m.title) + '</h3>' +
-          (m.description ? '<p class="desc">' + escapeHtml(m.description) + '</p>' : '') +
-          '<div class="meta">' +
-            (m.author_name ? '<span>Por ' + escapeHtml(m.author_name) + '</span>' : '') +
-            (m.subject ? '<span>' + escapeHtml(m.subject) + '</span>' : '') +
-            (m.created_at ? '<span>' + escapeHtml(formatDate(m.created_at)) + '</span>' : '') +
-            (m.file_size ? '<span>' + escapeHtml(formatBytes(m.file_size)) + '</span>' : '') +
-          '</div>' +
-          (isExpanded ? renderDetailsPanelHtml(m) : '') +
-        '</div>' +
-        '<div class="card-actions">' + actionBtn + detailsBtn + delBtn + '</div>' +
-      '</article>'
-    );
-  }
-
-  function renderGrid(materials, emptyTitle, emptyMsg) {
-    if (!materials.length) {
-      return (
-        '<div class="empty">' +
-          '<h3>' + escapeHtml(emptyTitle || 'Nenhum material encontrado') + '</h3>' +
-          '<p>' + escapeHtml(emptyMsg || 'Tente outro termo de busca ou envie um novo material para esta seção.') + '</p>' +
-        '</div>'
-      );
+    const privBox = $('#private-users-box');
+    const usersListEl = $('#up-users-list');
+    const userSearchEl = $('#up-user-search');
+    const visGroup = $('.visibility-group', form);
+    if (!state.user && visGroup) {
+      const privRadio = $('input[name="visibility"][value="private"]', form);
+      const pubRadio = $('input[name="visibility"][value="public"]', form);
+      if (pubRadio) pubRadio.checked = true;
+      if (privRadio) privRadio.closest('.vis-option').hidden = true;
+      if (privBox) privBox.hidden = true;
     }
-    return materials.map(renderCard).join('');
-  }
 
-  function bindGridEvents(container, onAfterDelete) {
-    $$('.btn-view-image, .card-cover.is-viewable', container).forEach(function (el) {
-      el.addEventListener('click', function () {
-        var id = el.getAttribute('data-id') || el.getAttribute('data-view-id');
-        var item = state.materials.find(function (m) { return String(m.id) === String(id); });
-        if (item && getMaterialImageUrl(item)) {
-          openImageViewer(item);
+    $$('input[name="visibility"]', form).forEach((radio) => {
+      radio.addEventListener('change', async () => {
+        const isPriv = radio.value === 'private' && radio.checked && Boolean(state.user);
+        if (privBox) privBox.hidden = !isPriv;
+        if (isPriv && usersListEl) {
+          usersListEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando lista de alunos…</p>';
+          await loadAllUsers();
+          renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl ? userSearchEl.value : '');
         }
       });
     });
 
-    $$('.btn-details', container).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-id');
-        state.expandedDetails[id] = !state.expandedDetails[id];
-        renderRoute();
+    if (userSearchEl && state.user) {
+      userSearchEl.addEventListener('input', () => {
+        renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
       });
-    });
-
-    $$('.btn-del', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var item = state.materials.find(function (m) { return String(m.id) === String(id); });
-        if (!canModifyMaterial(item)) {
-          toast('Você não tem permissão para excluir este item.', 'error');
-          return;
-        }
-        if (!confirm('Excluir este material permanentemente?')) return;
-        btn.disabled = true;
-        var paths = [item.file_path, item.cover_path].filter(Boolean);
-        if (paths.length) {
-          await sb.storage.from(BUCKET).remove(paths);
-        }
-        var res = await sb.from('materials').delete().eq('id', id);
-        if (res.error) {
-          toast('Erro ao excluir: ' + res.error.message, 'error');
-          btn.disabled = false;
-          return;
-        }
-        toast('Material excluído.', 'success');
-        await loadMaterials();
-        await loadPendingCount();
-        updateChrome();
-        if (typeof onAfterDelete === 'function') onAfterDelete();
-        else renderRoute();
-      });
-    });
-  }
-
-  /* ---------- Páginas ---------- */
-  function renderHome() {
-    var activeCat = state.homeCategory || 'all';
-    var filtered = filterMaterials(state.materials, { category: activeCat, sort: 'newest' });
-    var greetingName = (state.profile && state.profile.full_name) || (state.visitor && state.visitor.name) || '';
-
-    var shortcutsHtml = CATEGORIES.map(function (c) {
-      return (
-        '<a class="shortcut" href="#/' + c.slug + '" data-cat="' + c.slug + '">' +
-          '<span class="shortcut-icon">' + ICONS[c.slug] + '</span>' +
-          '<span class="shortcut-text"><strong>' + escapeHtml(c.label) + '</strong><small>Ver acervo</small></span>' +
-        '</a>'
-      );
-    }).join('');
-
-    var pillsHtml = '<button type="button" class="pill-btn' + (activeCat === 'all' ? ' active' : '') + '" data-pill="all">Todas as áreas</button>' +
-      CATEGORIES.map(function (c) {
-        return (
-          '<button type="button" class="pill-btn' + (activeCat === c.slug ? ' active' : '') + '" data-pill="' + c.slug + '">' +
-            ICONS[c.slug] + escapeHtml(c.label) +
-          '</button>'
-        );
-      }).join('');
-
-    return (
-      '<section class="page">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Campus III · Letras' + (greetingName ? ' · Olá, ' + escapeHtml(greetingName.split(' ')[0]) : '') + '</p>' +
-            '<h2>Tudo em um só lugar</h2>' +
-            '<p class="lead">Avisos e materiais compartilhados pelo Blog de Letras Campus III.</p>' +
-          '</div>' +
-          '<a class="btn btn-primary" href="#/enviar">+ Enviar material</a>' +
-        '</div>' +
-        renderNoticesBoardHtml() +
-        '<div class="shortcuts">' + shortcutsHtml + '</div>' +
-        '<div class="category-pills" role="tablist" aria-label="Filtrar materiais por área">' + pillsHtml + '</div>' +
-        '<div class="list-head">' +
-          '<p class="count" id="home-count">' + filtered.length + (filtered.length === 1 ? ' material' : ' materiais') + '</p>' +
-        '</div>' +
-        '<div class="grid" id="home-grid">' + renderGrid(filtered) + '</div>' +
-      '</section>'
-    );
-  }
-
-  function bindHomeEvents(container) {
-    bindNoticesEvents(container);
-
-    $$('.pill-btn', container).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        state.homeCategory = btn.getAttribute('data-pill') || 'all';
-        renderRoute();
-      });
-    });
-
-    bindGridEvents(container);
-  }
-
-  function renderCategoryPage(slug) {
-    var cat = CAT_MAP[slug];
-    var list = filterMaterials(state.materials, { category: slug, sort: 'newest' });
-
-    return (
-      '<section class="page">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Categoria · Letras Campus III</p>' +
-            '<h2>' + escapeHtml(cat.label) + '</h2>' +
-            '<p class="lead">' + escapeHtml(cat.desc) + '</p>' +
-          '</div>' +
-          '<a class="btn btn-primary" href="#/enviar?cat=' + encodeURIComponent(slug) + '">+ Enviar em ' + escapeHtml(cat.label) + '</a>' +
-        '</div>' +
-        '<div class="toolbar">' +
-          '<div class="search">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
-            '<input id="cat-search" type="search" placeholder="Filtrar em ' + escapeAttr(cat.label) + '..." value="' + escapeAttr(state.globalQuery) + '" />' +
-          '</div>' +
-          '<select id="cat-sort" aria-label="Ordenar materiais">' +
-            '<option value="newest">Mais recentes</option>' +
-            '<option value="oldest">Mais antigos</option>' +
-            '<option value="title">Título (A–Z)</option>' +
-          '</select>' +
-        '</div>' +
-        '<p class="count" id="cat-count"></p>' +
-        '<div class="grid" id="cat-grid"></div>' +
-      '</section>'
-    );
-  }
-
-  function bindCategoryEvents(container, slug) {
-    var searchInput = $('#cat-search', container);
-    var sortSelect = $('#cat-sort', container);
-    var grid = $('#cat-grid', container);
-    var count = $('#cat-count', container);
-
-    function updateList() {
-      var items = filterMaterials(state.materials, {
-        category: slug,
-        query: searchInput.value,
-        sort: sortSelect.value
-      });
-      count.textContent = items.length + (items.length === 1 ? ' material encontrado' : ' materiais encontrados');
-      grid.innerHTML = renderGrid(items);
-      bindGridEvents(grid, updateList);
     }
 
-    searchInput.addEventListener('input', function () {
-      state.globalQuery = searchInput.value;
-      $('#global-search').value = searchInput.value;
-      updateList();
-    });
-    sortSelect.addEventListener('change', updateList);
-    updateList();
-  }
-
-  function renderSobre() {
-    return (
-      '<section class="page narrow">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Sobre o projeto</p>' +
-            '<h2>Blog letras campus III</h2>' +
-            '<p class="lead">Espaço colaborativo de organização e compartilhamento de materiais acadêmicos e culturais do curso de Letras.</p>' +
-          '</div>' +
-        '</div>' +
-        '<div class="panel prose">' +
-          '<h3>Como funciona o acervo</h3>' +
-          '<ul>' +
-            '<li><strong>Categorias temáticas:</strong> Pesquisa, Extensão, Estágio, TCC, Enade, Eventos, Publicações e Jogos.</li>' +
-            '<li><strong>Visualização no site:</strong> materiais com imagem podem ser ampliados diretamente no visualizador com as informações de contexto.</li>' +
-            '<li><strong>Catalogação para o aluno:</strong> os envios podem incluir orientações de estudo, disciplina, período, docente e referências.</li>' +
-          '</ul>' +
-          '<h3>Regras de publicação</h3>' +
-          '<ul>' +
-            '<li>Publique apenas materiais pertinentes às atividades acadêmicas e culturais do Campus III.</li>' +
-            '<li>Respeite direitos autorais, licenças abertas e dados pessoais de terceiros.</li>' +
-          '</ul>' +
-        '</div>' +
-      '</section>'
-    );
-  }
-
-  function renderEnviar() {
-    var hash = window.location.hash || '';
-    var qIndex = hash.indexOf('?');
-    var preCat = 'pesquisa';
-    if (qIndex !== -1) {
-      var params = new URLSearchParams(hash.slice(qIndex + 1));
-      var c = params.get('cat');
-      if (c && CAT_MAP[c]) preCat = c;
+    if (usersListEl) {
+      usersListEl.addEventListener('change', (e) => {
+        if (e.target.type !== 'checkbox') return;
+        if (e.target.checked) uploadSelectedUsers.add(e.target.value);
+        else uploadSelectedUsers.delete(e.target.value);
+      });
     }
 
-    var catOptions = CATEGORIES.map(function (c) {
-      return '<option value="' + c.slug + '"' + (c.slug === preCat ? ' selected' : '') + '>' + escapeHtml(c.label) + '</option>';
-    }).join('');
-
-    var defaultAuthor = (state.profile && (state.profile.full_name || state.profile.email)) || (state.visitor && state.visitor.name) || '';
-
-    var visibilitySection = '';
-    if (isApproved()) {
-      visibilitySection = (
-        '<div class="field">' +
-          '<label>Visibilidade</label>' +
-          '<div class="visibility-group">' +
-            '<label class="vis-option">' +
-              '<input type="radio" name="visibility" value="public" checked />' +
-              '<span><strong>Público</strong><small>Visível para qualquer visitante do acervo.</small></span>' +
-            '</label>' +
-            '<label class="vis-option">' +
-              '<input type="radio" name="visibility" value="private" />' +
-              '<span><strong>Restrito</strong><small>Visível apenas para usuários selecionados e admins.</small></span>' +
-            '</label>' +
-          '</div>' +
-        '</div>' +
-        '<div id="private-users-box" class="private-box" hidden>' +
-          '<label style="margin-bottom: .4rem; display: block;">Usuários autorizados</label>' +
-          '<div id="users-checklist" class="users-checklist"><p class="hint">Carregando usuários...</p></div>' +
-        '</div>'
-      );
-    }
-
-    return (
-      '<section class="page narrow">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Contribuição ao acervo</p>' +
-            '<h2>Enviar material</h2>' +
-            '<p class="lead">Adicione arquivos, imagens ou links úteis para os estudantes e docentes de Letras.</p>' +
-          '</div>' +
-        '</div>' +
-        '<form id="send-form" class="panel" novalidate>' +
-          '<div class="field-grid-2">' +
-            '<div class="field">' +
-              '<label for="m-category">Categoria *</label>' +
-              '<select id="m-category" required>' + catOptions + '</select>' +
-            '</div>' +
-            '<div class="field">' +
-              '<label for="m-author">Seu nome / autoria *</label>' +
-              '<input id="m-author" type="text" required value="' + escapeAttr(defaultAuthor) + '" placeholder="Ex.: Ana Silva ou Prof. Carlos" />' +
-            '</div>' +
-          '</div>' +
-
-          '<div class="field">' +
-            '<label for="m-title">Título do material *</label>' +
-            '<input id="m-title" type="text" required maxlength="160" placeholder="Ex.: Roteiro de Estágio Supervisionado II" />' +
-          '</div>' +
-
-          '<div class="field">' +
-            '<label for="m-desc">Descrição curta *</label>' +
-            '<textarea id="m-desc" required maxlength="1000" placeholder="Resumo direto do que trata este material..."></textarea>' +
-          '</div>' +
-
-          '<fieldset class="catalog-fieldset">' +
-            '<legend>Contexto e orientação para o aluno <small>(opcional, mas ajuda muito)</small></legend>' +
-            '<div class="field">' +
-              '<label for="m-student-notes">O que o aluno precisa saber sobre este arquivo?</label>' +
-              '<textarea id="m-student-notes" maxlength="1200" placeholder="Ex.: Leia a partir da página 12, preencha apenas os campos em destaque e entregue até o dia 15..."></textarea>' +
-            '</div>' +
-            '<div class="field-grid-3">' +
-              '<div class="field">' +
-                '<label for="m-subject">Disciplina / Componente</label>' +
-                '<input id="m-subject" type="text" placeholder="Ex.: Sintaxe do Português" />' +
-              '</div>' +
-              '<div class="field">' +
-                '<label for="m-semester">Período / Semestre</label>' +
-                '<input id="m-semester" type="text" placeholder="Ex.: 2026.2 / 5º período" />' +
-              '</div>' +
-              '<div class="field">' +
-                '<label for="m-professor">Docente / Responsável</label>' +
-                '<input id="m-professor" type="text" placeholder="Ex.: Profa. Helena" />' +
-              '</div>' +
-            '</div>' +
-            '<div class="field-grid-3">' +
-              '<div class="field">' +
-                '<label for="m-level">Nível / Modalidade</label>' +
-                '<input id="m-level" type="text" placeholder="Ex.: Graduação / Licenciatura" />' +
-              '</div>' +
-              '<div class="field">' +
-                '<label for="m-type">Tipo de recurso</label>' +
-                '<input id="m-type" type="text" placeholder="Ex.: PDF, Planilha, Cartaz, Slide" />' +
-              '</div>' +
-              '<div class="field">' +
-                '<label for="m-year">Ano</label>' +
-                '<input id="m-year" type="number" min="1900" max="2100" placeholder="2026" />' +
-              '</div>' +
-            '</div>' +
-            '<div class="field-grid-2">' +
-              '<div class="field">' +
-                '<label for="m-authors">Autores citados</label>' +
-                '<input id="m-authors" type="text" placeholder="Ex.: Bakhtin, Geraldi..." />' +
-              '</div>' +
-              '<div class="field">' +
-                '<label for="m-keywords">Palavras-chave</label>' +
-                '<input id="m-keywords" type="text" placeholder="Ex.: estágio, regência, avaliação" />' +
-              '</div>' +
-            '</div>' +
-            '<div class="field" style="margin-bottom: 0;">' +
-              '<label for="m-reference">Referência ou observação extra</label>' +
-              '<input id="m-reference" type="text" placeholder="Fonte original, local de entrega ou observação adicional" />' +
-            '</div>' +
-          '</fieldset>' +
-
-          '<div class="field">' +
-            '<label for="m-file">Arquivo ou imagem (até 50 MB)</label>' +
-            '<input id="m-file" type="file" />' +
-            '<div id="file-preview" class="file-preview" hidden><span id="file-name"></span><button type="button" class="btn btn-sm" id="clear-file">Remover</button></div>' +
-          '</div>' +
-
-          '<div class="field">' +
-            '<label for="m-url">Ou link externo (Drive, YouTube, artigo, etc.)</label>' +
-            '<input id="m-url" type="url" placeholder="https://..." />' +
-          '</div>' +
-
-          '<div class="field">' +
-            '<label for="m-cover">Imagem de capa / visualização no site (até 5 MB)</label>' +
-            '<input id="m-cover" type="file" accept="image/*" />' +
-            '<span class="hint">Se enviar uma imagem aqui ou no campo de arquivo, o aluno poderá abri-la ampliada direto no site.</span>' +
-            '<div id="cover-preview" class="cover-preview" hidden><img id="cover-img" alt="Prévia da capa" /><button type="button" class="btn btn-sm" id="clear-cover">Remover</button></div>' +
-          '</div>' +
-
-          visibilitySection +
-
-          '<p id="send-error" class="form-error" role="alert" hidden></p>' +
-          '<div class="form-actions">' +
-            '<button type="submit" class="btn btn-primary" id="send-submit">Enviar material</button>' +
-            '<a class="btn" href="#/home">Cancelar</a>' +
-          '</div>' +
-        '</form>' +
-      '</section>'
-    );
-  }
-
-  function sanitizeStorageName(name) {
-    return String(name || 'arquivo').replace(/[^a-zA-Z0-9._-]/g, '_');
-  }
-
-  async function uploadToBucket(file, folder) {
-    var path = folder + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '_' + sanitizeStorageName(file.name);
-    var up = await sb.storage.from(BUCKET).upload(path, file, { upsert: false });
-    if (up.error) throw new Error(up.error.message || 'Falha ao enviar arquivo para o Storage.');
-    var pub = sb.storage.from(BUCKET).getPublicUrl(path);
-    return {
-      path: path,
-      url: pub && pub.data ? pub.data.publicUrl : null
+    const hints = {
+      eventos: 'Compartilhe programações, cartazes, links de inscrição ou registros de eventos.',
+      publicacoes: 'Envie o PDF da publicação ou cole o link da revista, do livro ou dos anais.',
+      jogos: 'Para jogos online, cole aqui o link para jogar. Se preferir, envie o .zip do jogo no campo Arquivo.',
+      estagio: 'Compartilhe fichas, modelos de relatório, planos de aula ou links de estágio.',
+      enade: 'Compartilhe provas comentadas, simulados, resumos ou links de preparação para o Enade.',
+      extensao: 'Compartilhe projetos, editais, oficinas, registros ou links de extensão.',
+      pesquisa: 'Compartilhe artigos, resumos, referências ou links de pesquisa acadêmica.',
+      tcc: 'Envie PDF/DOCX/ZIP do TCC ou cole o link do Google Docs, Overleaf, GitHub ou apresentação.',
     };
+    const updateHint = () => {
+      const hintEl = $('#link-hint');
+      if (hintEl) hintEl.textContent = hints[select.value] || '';
+    };
+    select.addEventListener('change', updateHint);
+    updateHint();
+
+    const desc = form.elements.description;
+    if (desc) {
+      desc.addEventListener('input', () => {
+        const dc = $('#desc-count');
+        if (dc) dc.textContent = `${desc.value.length}/1000`;
+      });
+    }
+
+    const fileInput = $('#up-file');
+    const filePreview = $('#file-preview');
+    const filePreviewText = $('#file-preview-text');
+    const clearFile = () => {
+      if (fileInput) fileInput.value = '';
+      if (filePreview) filePreview.hidden = true;
+      if (filePreviewText) filePreviewText.textContent = '';
+    };
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return clearFile();
+        if (filePreviewText) filePreviewText.textContent = `${f.name} · ${fmtSize(f.size)}`;
+        if (filePreview) filePreview.hidden = false;
+      });
+    }
+    const clearFileBtn = $('#clear-file-btn');
+    if (clearFileBtn) clearFileBtn.addEventListener('click', clearFile);
+
+    const coverInput = $('#up-cover');
+    const coverWrap = $('#cover-preview-wrap');
+    const coverImg = $('#cover-preview-img');
+    let coverObjectUrl = null;
+    const clearCover = () => {
+      if (coverObjectUrl) {
+        URL.revokeObjectURL(coverObjectUrl);
+        coverObjectUrl = null;
+      }
+      if (coverInput) coverInput.value = '';
+      if (coverImg) coverImg.src = '';
+      if (coverWrap) coverWrap.hidden = true;
+    };
+    if (coverInput) {
+      coverInput.addEventListener('change', () => {
+        const f = coverInput.files && coverInput.files[0];
+        if (!f) return clearCover();
+        if (coverObjectUrl) URL.revokeObjectURL(coverObjectUrl);
+        coverObjectUrl = URL.createObjectURL(f);
+        if (coverImg) coverImg.src = coverObjectUrl;
+        if (coverWrap) coverWrap.hidden = false;
+      });
+    }
+    const clearCoverBtn = $('#clear-cover-btn');
+    if (clearCoverBtn) clearCoverBtn.addEventListener('click', clearCover);
+
+    form.addEventListener('submit', submitUpload);
   }
 
-  function bindEnviarEvents(container) {
-    var form = $('#send-form', container);
-    var fileInput = $('#m-file', container);
-    var coverInput = $('#m-cover', container);
-    var filePreview = $('#file-preview', container);
-    var fileNameEl = $('#file-name', container);
-    var clearFileBtn = $('#clear-file', container);
-    var coverPreview = $('#cover-preview', container);
-    var coverImg = $('#cover-img', container);
-    var clearCoverBtn = $('#clear-cover', container);
-    var errEl = $('#send-error', container);
-    var submitBtn = $('#send-submit', container);
+  async function submitUpload(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const errBox = $('#upload-error');
+    const fail = (msg) => {
+      if (!errBox) return;
+      errBox.textContent = msg;
+      errBox.hidden = false;
+      errBox.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    if (errBox) errBox.hidden = true;
 
-    fileInput.addEventListener('change', function () {
-      var f = fileInput.files && fileInput.files[0];
-      if (!f) { filePreview.hidden = true; return; }
-      if (f.size > MAX_FILE_BYTES) {
-        toast('O arquivo excede o limite de 50 MB.', 'error');
-        fileInput.value = '';
-        filePreview.hidden = true;
-        return;
-      }
-      fileNameEl.textContent = f.name + ' (' + formatBytes(f.size) + ')';
-      filePreview.hidden = false;
-    });
+    const category = form.elements.category.value;
+    const checkedVis = $('input[name="visibility"]:checked', form)?.value || 'public';
+    const visibility = state.user && checkedVis === 'private' ? 'private' : 'public';
+    const title = form.elements.title.value.trim();
+    const description = form.elements.description.value.trim();
+    const rawLink = form.elements.link.value.trim();
+    const file = (form.elements.file.files && form.elements.file.files[0]) || null;
+    const cover = (form.elements.cover.files && form.elements.cover.files[0]) || null;
 
-    clearFileBtn.addEventListener('click', function () {
-      fileInput.value = '';
-      filePreview.hidden = true;
-    });
+    const studentName = form.elements.student_name ? form.elements.student_name.value.trim() : '';
+    const teacherName = form.elements.teacher_name ? form.elements.teacher_name.value.trim() : '';
+    const courseName = form.elements.course_name ? form.elements.course_name.value.trim() : '';
+    const workDate = form.elements.work_date ? form.elements.work_date.value.trim() : '';
+    const materialsUsed = form.elements.materials_used ? form.elements.materials_used.value.trim() : '';
+    const academicNotes = form.elements.academic_notes ? form.elements.academic_notes.value.trim() : '';
 
-    coverInput.addEventListener('change', function () {
-      var f = coverInput.files && coverInput.files[0];
-      if (!f) { coverPreview.hidden = true; return; }
-      if (f.size > MAX_COVER_BYTES) {
-        toast('A imagem de capa excede o limite de 5 MB.', 'error');
-        coverInput.value = '';
-        coverPreview.hidden = true;
-        return;
-      }
-      var reader = new FileReader();
-      reader.onload = function (ev) {
-        coverImg.src = ev.target.result;
-        coverPreview.hidden = false;
+    const visitorEmail = form.elements.visitor_email ? form.elements.visitor_email.value.trim().toLowerCase() : '';
+    const visitorName = form.elements.visitor_name ? form.elements.visitor_name.value.trim() : '';
+    const visitorWhatsapp = form.elements.visitor_whatsapp ? form.elements.visitor_whatsapp.value.trim() : '';
+    const visitorCourse = form.elements.visitor_course ? form.elements.visitor_course.value.trim() : '';
+    const visitorClassroom = form.elements.visitor_classroom ? form.elements.visitor_classroom.value.trim() : '';
+
+    if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
+    const link = rawLink ? safeUrl(rawLink) : null;
+    if (rawLink && !link) return fail('Digite um link válido, começando com http:// ou https://.');
+    if (!link && !file) return fail('Envie um arquivo ou informe um link.');
+
+    if (file) {
+      if (!FILE_EXT.includes(getExt(file.name))) return fail('Tipo de arquivo não permitido. Veja a lista de tipos aceitos.');
+      if (file.size > MAX_FILE) return fail('O arquivo ultrapassa os 25 MB. Para arquivos grandes, publique um link.');
+    }
+    if (cover) {
+      if (!COVER_EXT.includes(getExt(cover.name))) return fail('A capa precisa ser PNG, JPG, WEBP ou GIF.');
+      if (cover.size > MAX_COVER) return fail('A imagem de capa ultrapassa os 5 MB.');
+    }
+
+    const btn = $('button[type="submit"]', form);
+    setBusy(btn, true, 'Enviando…');
+
+    const folderPrefix = state.user ? `${state.user.id}/` : 'public/';
+    const uploaded = [];
+    const upload = async (f, prefix) => {
+      const path = `${folderPrefix}${prefix}${Date.now()}-${safeFileName(f.name)}`;
+      const { error } = await sb.storage.from(BUCKET).upload(path, f, { cacheControl: '3600', upsert: false });
+      if (error) throw new Error(`Storage: ${formatSupabaseError(error)}`);
+      uploaded.push(path);
+      return path;
+    };
+
+    try {
+      const filePath = file ? await upload(file, '') : null;
+      const coverPath = cover ? await upload(cover, 'capa-') : null;
+
+      const resolvedAuthor = state.user
+        ? (state.profile?.name || 'Colaborador')
+        : (visitorName || studentName || 'Visitante');
+
+      const payload = {
+        user_id: state.user ? state.user.id : null,
+        author_name: resolvedAuthor,
+        title,
+        description,
+        category,
+        visibility,
+        link_url: link,
+        file_path: filePath,
+        file_name: file ? file.name : null,
+        file_size: file ? file.size : null,
+        cover_path: coverPath,
+        student_name: studentName || null,
+        teacher_name: teacherName || null,
+        course_name: courseName || null,
+        work_date: workDate || null,
+        materials_used: materialsUsed || null,
+        academic_notes: academicNotes || null,
       };
-      reader.readAsDataURL(f);
-    });
+      if (!isAdmin()) payload.status = 'pending';
 
-    clearCoverBtn.addEventListener('click', function () {
-      coverInput.value = '';
-      coverImg.src = '';
-      coverPreview.hidden = true;
-    });
-
-    var privateBox = $('#private-users-box', container);
-    var checklist = $('#users-checklist', container);
-    $$('input[name="visibility"]', container).forEach(function (radio) {
-      radio.addEventListener('change', async function () {
-        var isPriv = radio.value === 'private' && radio.checked;
-        privateBox.hidden = !isPriv;
-        if (isPriv && checklist.getAttribute('data-loaded') !== '1') {
-          var res = await sb.from('profiles').select('id, full_name, email').eq('approved', true).order('full_name');
-          var users = res.data || [];
-          if (!users.length) {
-            checklist.innerHTML = '<p class="hint">Nenhum usuário aprovado encontrado.</p>';
-          } else {
-            checklist.innerHTML = users.map(function (u) {
-              return (
-                '<label class="user-check-item">' +
-                  '<input type="checkbox" name="allowed_user" value="' + escapeAttr(u.id) + '" />' +
-                  '<span>' + escapeHtml(u.full_name || u.email) + (u.email ? ' <small style="color:var(--muted)">(' + escapeHtml(u.email) + ')</small>' : '') + '</span>' +
-                '</label>'
-              );
-            }).join('');
-          }
-          checklist.setAttribute('data-loaded', '1');
-        }
-      });
-    });
-
-    async function executeSubmission(visitorObj) {
-      errEl.hidden = true;
-      var category = $('#m-category', container).value;
-      var authorName = $('#m-author', container).value.trim();
-      var title = $('#m-title', container).value.trim();
-      var description = $('#m-desc', container).value.trim();
-      var studentNotes = $('#m-student-notes', container).value.trim();
-      var subject = $('#m-subject', container).value.trim();
-      var semester = $('#m-semester', container).value.trim();
-      var professor = $('#m-professor', container).value.trim();
-      var courseLevel = $('#m-level', container).value.trim();
-      var resourceType = $('#m-type', container).value.trim();
-      var pubYearRaw = $('#m-year', container).value.trim();
-      var authors = $('#m-authors', container).value.trim();
-      var keywords = $('#m-keywords', container).value.trim();
-      var referenceNote = $('#m-reference', container).value.trim();
-
-      var file = fileInput.files && fileInput.files[0];
-      var coverFile = coverInput.files && coverInput.files[0];
-      var rawUrl = $('#m-url', container).value.trim();
-      var safeUrl = rawUrl ? sanitizeUrl(rawUrl) : null;
-
-      if (!title || !description || !authorName) {
-        errEl.textContent = 'Preencha categoria, seu nome, título e descrição curta.';
-        errEl.hidden = false;
-        return;
+      const { data: inserted, error } = await sb.from('posts').insert(payload).select('id').single();
+      if (error || !inserted) {
+        throw new Error(`Banco de dados: ${formatSupabaseError(error)}`);
       }
 
-      if (rawUrl && !safeUrl) {
-        errEl.textContent = 'Informe um link válido começando com http:// ou https://.';
-        errEl.hidden = false;
-        return;
-      }
-
-      if (!file && !safeUrl && !coverFile) {
-        errEl.textContent = 'Envie um arquivo, uma imagem ou informe um link externo.';
-        errEl.hidden = false;
-        return;
-      }
-
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Enviando...';
-
-      try {
-        var uploadedFile = null;
-        var uploadedCover = null;
-
-        if (file) {
-          uploadedFile = await uploadToBucket(file, 'files');
-        }
-        if (coverFile) {
-          uploadedCover = await uploadToBucket(coverFile, 'covers');
-        }
-
-        var approvedNow = isApproved();
-        var visibility = 'public';
-        var allowedUsers = null;
-
-        if (approvedNow) {
-          var checkedVis = $('input[name="visibility"]:checked', container);
-          visibility = checkedVis ? checkedVis.value : 'public';
-          if (visibility === 'private') {
-            var ids = $$('input[name="allowed_user"]:checked', container).map(function (cb) { return cb.value; });
-            if (state.session && state.session.user && ids.indexOf(state.session.user.id) === -1) {
-              ids.push(state.session.user.id);
-            }
-            allowedUsers = ids;
-          }
-        }
-
-        var payload = {
-          category: category,
-          title: title,
-          description: description,
-          student_notes: studentNotes || null,
-          subject: subject || null,
-          semester: semester || null,
-          professor: professor || null,
-          course_level: courseLevel || null,
-          resource_type: resourceType || null,
-          publication_year: pubYearRaw ? parseInt(pubYearRaw, 10) : null,
-          authors: authors || null,
-          keywords: keywords || null,
-          reference_note: referenceNote || null,
-          author_name: authorName,
-          file_url: uploadedFile ? uploadedFile.url : null,
-          file_path: uploadedFile ? uploadedFile.path : null,
-          file_name: file ? file.name : null,
-          file_size: file ? file.size : null,
-          external_url: safeUrl,
-          cover_url: uploadedCover ? uploadedCover.url : null,
-          cover_path: uploadedCover ? uploadedCover.path : null,
-          visibility: visibility,
-          allowed_users: allowedUsers,
-          status: approvedNow ? 'approved' : 'pending',
-          created_by: state.session && state.session.user ? state.session.user.id : null,
-          submitter_name: visitorObj ? visitorObj.name : authorName,
-          submitter_email: visitorObj && visitorObj.email ? visitorObj.email : (state.profile ? state.profile.email : null),
-          submitter_whatsapp: visitorObj && visitorObj.whatsapp ? visitorObj.whatsapp : (state.profile ? state.profile.whatsapp : null)
-        };
-
-        var ins = await sb.from('materials').insert(payload);
-        if (ins.error) {
-          throw new Error(ins.error.message || 'Não foi possível salvar o material.');
-        }
-
-        await refreshAll();
-
-        if (approvedNow) {
-          toast('Material publicado no acervo!', 'success');
-          setRoute(category);
-        } else {
-          toast('Material enviado para aprovação da administração.', 'success');
-          setRoute('home');
-        }
-      } catch (err) {
-        errEl.textContent = err.message || 'Erro ao enviar material.';
-        errEl.hidden = false;
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Enviar material';
-      }
-    }
-
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (isApproved()) {
-        executeSubmission(state.visitor || {
-          name: state.profile.full_name || state.profile.email,
-          email: state.profile.email
+      if (!state.user && visitorEmail && visitorEmail.includes('@')) {
+        await sb.rpc('upsert_visitor_identity', {
+          p_email: visitorEmail,
+          p_full_name: visitorName || studentName || null,
+          p_whatsapp: visitorWhatsapp || null,
+          p_course: visitorCourse || courseName || null,
+          p_classroom: visitorClassroom || null,
         });
-        return;
+        saveVisitorIdentityLocally({
+          email: visitorEmail,
+          full_name: visitorName || studentName || '',
+          whatsapp: visitorWhatsapp,
+          course: visitorCourse || courseName || '',
+          classroom: visitorClassroom,
+        });
       }
-      if (state.visitor && state.visitor.name) {
-        executeSubmission(state.visitor);
-        return;
+
+      if (state.user && visibility === 'private' && uploadSelectedUsers.size > 0) {
+        const accessRows = Array.from(uploadSelectedUsers).map((uid) => ({
+          post_id: inserted.id,
+          user_id: uid,
+        }));
+        const { error: accErr } = await sb.from('post_access').insert(accessRows);
+        if (accErr) {
+          console.error('Erro ao salvar permissões iniciais:', accErr);
+          toast('Material enviado, mas não foi possível salvar os colegas liberados.', 'error');
+        }
       }
-      openVisitorModal(function (v) {
-        executeSubmission(v);
-      });
-    });
-  }
-
-  /* ---------- Diretório de Integrantes (ADM) ---------- */
-  function renderIntegrantes() {
-    var profiles = state.profilesList || [];
-    var visitors = state.visitorsList || [];
-    var totalAdmins = profiles.filter(function (p) { return p.role === 'admin'; }).length;
-    var totalApproved = profiles.filter(function (p) { return p.approved; }).length;
-    var totalPending = profiles.filter(function (p) { return !p.approved; }).length;
-
-    var profileCards = profiles.map(function (p) {
-      var isAdm = p.role === 'admin';
-      var isPend = !p.approved;
-      var cardCls = 'member-card' + (isAdm ? ' is-admin' : (isPend ? ' is-pending' : ''));
-      var waHref = formatWhatsappHref(p.whatsapp);
-
-      return (
-        '<article class="' + cardCls + '">' +
-          '<div>' +
-            '<div class="member-top">' +
-              '<div class="member-avatar">' + escapeHtml(getInitials(p.full_name, p.email)) + '</div>' +
-              '<div class="member-info">' +
-                '<h3>' + escapeHtml(p.full_name || 'Sem nome') + '</h3>' +
-                '<div class="member-badges">' +
-                  (isAdm ? '<span class="role-pill admin">Admin</span>' : '') +
-                  (p.approved
-                    ? '<span class="role-pill approved">Aprovado</span>'
-                    : '<span class="role-pill pending">Pendente</span>') +
-                '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="member-contacts" style="margin-top: .85rem;">' +
-              '<div class="contact-row">' + ICONS.mail + '<span>' + escapeHtml(p.email || 'Sem e-mail') + '</span></div>' +
-              '<div class="contact-row">' + ICONS.phone + '<span>' + escapeHtml(p.whatsapp || 'WhatsApp não informado') + '</span></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="member-actions">' +
-            (!p.approved ? '<button type="button" class="btn btn-primary btn-sm btn-m-approve" data-id="' + escapeAttr(p.id) + '">Aprovar</button>' : '') +
-            '<button type="button" class="btn btn-sm btn-m-role" data-id="' + escapeAttr(p.id) + '" data-role="' + (isAdm ? 'user' : 'admin') + '">' + (isAdm ? 'Tornar comum' : 'Tornar admin') + '</button>' +
-            (waHref ? '<a class="btn btn-whatsapp btn-sm" href="' + escapeAttr(waHref) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : '') +
-          '</div>' +
-        '</article>'
-      );
-    }).join('');
-
-    var visitorCards = visitors.map(function (v) {
-      var waHref = formatWhatsappHref(v.whatsapp);
-      return (
-        '<article class="member-card">' +
-          '<div>' +
-            '<div class="member-top">' +
-              '<div class="member-avatar">' + escapeHtml(getInitials(v.name, v.email)) + '</div>' +
-              '<div class="member-info">' +
-                '<h3>' + escapeHtml(v.name || 'Visitante') + '</h3>' +
-                '<div class="member-badges"><span class="role-pill visitor">Visitante</span></div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="member-contacts" style="margin-top: .85rem;">' +
-              '<div class="contact-row">' + ICONS.mail + '<span>' + escapeHtml(v.email || 'Sem e-mail') + '</span></div>' +
-              '<div class="contact-row">' + ICONS.phone + '<span>' + escapeHtml(v.whatsapp || 'WhatsApp não informado') + '</span></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="member-actions">' +
-            (waHref ? '<a class="btn btn-whatsapp btn-sm" href="' + escapeAttr(waHref) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : '') +
-            '<button type="button" class="btn btn-danger btn-sm btn-v-del" data-id="' + escapeAttr(v.id) + '">Remover</button>' +
-          '</div>' +
-        '</article>'
-      );
-    }).join('');
-
-    return (
-      '<section class="page">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Área Administrativa · Exclusiva</p>' +
-            '<h2>Integrantes</h2>' +
-            '<p class="lead">Contas cadastradas, permissões de administração e identificações de colaboradores.</p>' +
-          '</div>' +
-        '</div>' +
-        '<div class="folder-shell">' +
-          '<div class="folder-tab">' + ICONS.folder + ' Diretório de Integrantes</div>' +
-          '<div class="folder-body">' +
-            '<div class="stats-row">' +
-              '<div class="stat-box accent-2"><strong>' + totalAdmins + '</strong><span>Administradores</span></div>' +
-              '<div class="stat-box accent-1"><strong>' + totalApproved + '</strong><span>Aprovados</span></div>' +
-              '<div class="stat-box"><strong>' + totalPending + '</strong><span>Pendentes</span></div>' +
-              '<div class="stat-box"><strong>' + visitors.length + '</strong><span>Visitantes</span></div>' +
-            '</div>' +
-            '<div class="members-grid">' + (profileCards || '<div class="empty"><h3>Nenhuma conta encontrada</h3></div>') + '</div>' +
-            (visitors.length ? (
-              '<div style="margin-top: 2rem;">' +
-                '<h3 style="margin-bottom: 1rem;">Registros de visitantes ao enviar material</h3>' +
-                '<div class="members-grid">' + visitorCards + '</div>' +
-              '</div>'
-            ) : '') +
-          '</div>' +
-        '</div>' +
-      '</section>'
-    );
-  }
-
-  function bindIntegrantesEvents(container) {
-    $$('.btn-m-approve', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('profiles').update({ approved: true }).eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Usuário aprovado!', 'success');
-        await loadAllUsers();
-        await loadPendingCount();
-        updateChrome();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-m-role', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var nextRole = btn.getAttribute('data-role');
-        var res = await sb.from('profiles').update({ role: nextRole, approved: true }).eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Permissão atualizada para ' + nextRole + '.', 'success');
-        await loadAllUsers();
-        await loadPendingCount();
-        updateChrome();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-v-del', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('visitor_identities').delete().eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Registro removido.', 'success');
-        await loadAllUsers();
-        renderRoute();
-      });
-    });
-  }
-
-  /* ---------- Moderação (ADM) ---------- */
-  function renderModeracao() {
-    var pendingProfiles = (state.profilesList || []).filter(function (p) { return !p.approved; });
-    var pendingMaterials = (state.materials || []).filter(function (m) { return m.status === 'pending'; });
-
-    var usersHtml = pendingProfiles.length
-      ? pendingProfiles.map(function (p) {
-          return (
-            '<div class="pending-user-row">' +
-              '<div>' +
-                '<strong>' + escapeHtml(p.full_name || 'Sem nome') + '</strong>' +
-                '<div class="hint">' + escapeHtml(p.email || '') + (p.whatsapp ? ' · ' + escapeHtml(p.whatsapp) : '') + '</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:.45rem;flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-primary btn-sm btn-mod-approve-user" data-id="' + escapeAttr(p.id) + '">Aprovar</button>' +
-                '<button type="button" class="btn btn-danger btn-sm btn-mod-reject-user" data-id="' + escapeAttr(p.id) + '">Recusar</button>' +
-              '</div>' +
-            '</div>'
-          );
-        }).join('')
-      : '<p class="hint">Nenhuma solicitação de conta pendente.</p>';
-
-    var matsHtml = pendingMaterials.length
-      ? '<div class="grid" style="margin-top:.75rem;">' + pendingMaterials.map(function (m) {
-          var cat = CAT_MAP[m.category] || { label: m.category };
-          return (
-            '<article class="card" data-cat="' + escapeAttr(m.category) + '">' +
-              '<div class="card-body">' +
-                '<span class="hint">' + escapeHtml(cat.label) + ' · Enviado por ' + escapeHtml(m.author_name || 'Colaborador') + '</span>' +
-                '<h3>' + escapeHtml(m.title) + '</h3>' +
-                '<p class="desc">' + escapeHtml(m.description || '') + '</p>' +
-              '</div>' +
-              '<div class="card-actions">' +
-                '<button type="button" class="btn btn-primary btn-sm btn-main btn-mod-approve-mat" data-id="' + escapeAttr(m.id) + '">Publicar</button>' +
-                '<button type="button" class="btn btn-danger btn-sm btn-mod-del-mat" data-id="' + escapeAttr(m.id) + '">Excluir</button>' +
-              '</div>' +
-            '</article>'
-          );
-        }).join('') + '</div>'
-      : '<p class="hint">Nenhum material aguardando aprovação.</p>';
-
-    return (
-      '<section class="page">' +
-        '<div class="page-head hero-banner">' +
-          '<div>' +
-            '<p class="eyebrow">Área Administrativa · Exclusiva</p>' +
-            '<h2>Moderação</h2>' +
-            '<p class="lead">Aprove novos colaboradores e revise materiais enviados.</p>' +
-          '</div>' +
-        '</div>' +
-        '<div class="panel" style="margin-bottom:1.25rem;">' +
-          '<h3 style="margin-bottom:.85rem;">Contas pendentes (' + pendingProfiles.length + ')</h3>' +
-          '<div class="pending-users-list">' + usersHtml + '</div>' +
-        '</div>' +
-        '<div class="panel">' +
-          '<h3>Materiais pendentes (' + pendingMaterials.length + ')</h3>' +
-          matsHtml +
-        '</div>' +
-      '</section>'
-    );
-  }
-
-  function bindModeracaoEvents(container) {
-    $$('.btn-mod-approve-user', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('profiles').update({ approved: true }).eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Conta aprovada!', 'success');
-        await loadAllUsers();
-        await loadPendingCount();
-        updateChrome();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-mod-reject-user', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('profiles').delete().eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Solicitação removida.', 'success');
-        await loadAllUsers();
-        await loadPendingCount();
-        updateChrome();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-mod-approve-mat', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('materials').update({ status: 'approved' }).eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Material publicado!', 'success');
-        await refreshAll();
-        renderRoute();
-      });
-    });
-
-    $$('.btn-mod-del-mat', container).forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var id = btn.getAttribute('data-id');
-        var res = await sb.from('materials').delete().eq('id', id);
-        if (res.error) { toast(res.error.message, 'error'); return; }
-        toast('Material excluído.', 'success');
-        await refreshAll();
-        renderRoute();
-      });
-    });
-  }
-
-  /* ---------- Roteamento ---------- */
-  async function renderRoute() {
-    var view = $('#view');
-    if (!view) return;
-    var route = getRoute();
-
-    if ((route === 'integrantes' || route === 'moderacao') && !isAdmin()) {
-      route = 'home';
+    } catch (err) {
+      console.error(err);
+      if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded);
+      setBusy(btn, false);
+      return fail(`Não foi possível publicar (${formatSupabaseError(err)}).`);
     }
 
-    view.setAttribute('data-route', CATEGORY_SLUGS.indexOf(route) !== -1 ? route : '');
+    setBusy(btn, false);
 
-    if (route === 'integrantes' || route === 'moderacao') {
-      await loadAllUsers();
-    }
-
-    if (route === 'home') {
-      view.innerHTML = renderHome();
-      bindHomeEvents(view);
-    } else if (route === 'sobre') {
-      view.innerHTML = renderSobre();
-    } else if (route === 'enviar') {
-      view.innerHTML = renderEnviar();
-      bindEnviarEvents(view);
-    } else if (route === 'integrantes') {
-      view.innerHTML = renderIntegrantes();
-      bindIntegrantesEvents(view);
-    } else if (route === 'moderacao') {
-      view.innerHTML = renderModeracao();
-      bindModeracaoEvents(view);
-    } else if (CAT_MAP[route]) {
-      view.innerHTML = renderCategoryPage(route);
-      bindCategoryEvents(view, route);
+    if (isAdmin()) {
+      state.loaded = false;
+      toast('Material publicado!', 'success');
+      const targetHash = `#/${category}`;
+      if (location.hash === targetHash) route();
+      else location.hash = targetHash;
     } else {
-      view.innerHTML = renderHome();
-      bindHomeEvents(view);
-    }
-
-    updateChrome();
-  }
-
-  /* ---------- Autenticação ---------- */
-  function showAuthScreen(tab) {
-    $('#app').hidden = true;
-    $('#splash').hidden = true;
-    $('#auth-screen').hidden = false;
-    switchAuthTab(tab || 'login');
-  }
-
-  function showAppScreen() {
-    $('#auth-screen').hidden = true;
-    $('#splash').hidden = true;
-    $('#app').hidden = false;
-    updateChrome();
-    renderRoute();
-  }
-
-  function switchAuthTab(tab) {
-    var isLogin = tab !== 'signup';
-    $$('.tab').forEach(function (t) {
-      var active = t.getAttribute('data-tab') === (isLogin ? 'login' : 'signup');
-      t.classList.toggle('active', active);
-      t.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    $('#login-form').hidden = !isLogin;
-    $('#signup-form').hidden = isLogin;
-    $('#login-error').hidden = true;
-    $('#signup-error').hidden = true;
-  }
-
-  function bindGlobalEvents() {
-    window.addEventListener('hashchange', function () {
-      setNav(false);
-      renderRoute();
-    });
-
-    window.addEventListener('scroll', updateScrollProgress, { passive: true });
-    window.addEventListener('resize', updateScrollProgress, { passive: true });
-
-    var fabTop = $('#fab-top');
-    if (fabTop) {
-      fabTop.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    }
-
-    $('#theme-toggle').addEventListener('click', function () {
-      var cur = document.documentElement.getAttribute('data-theme');
-      applyTheme(cur === 'dark' ? 'light' : 'dark');
-    });
-
-    $('#menu-toggle').addEventListener('click', function () {
-      var isOpen = $('#main-nav').classList.contains('open');
-      setNav(!isOpen);
-    });
-
-    document.addEventListener('click', function (e) {
-      var nav = $('#main-nav');
-      var toggle = $('#menu-toggle');
-      if (nav && nav.classList.contains('open') && !nav.contains(e.target) && toggle && !toggle.contains(e.target)) {
-        setNav(false);
-      }
-    });
-
-    $('#global-search').addEventListener('input', function (e) {
-      state.globalQuery = e.target.value;
-      var route = getRoute();
-      if (CAT_MAP[route]) {
-        var catSearch = $('#cat-search');
-        if (catSearch) {
-          catSearch.value = state.globalQuery;
-          catSearch.dispatchEvent(new Event('input'));
-        }
-      } else if (route === 'home') {
-        var filtered = filterMaterials(state.materials, { category: state.homeCategory || 'all', query: state.globalQuery, sort: 'newest' });
-        var grid = $('#home-grid');
-        var count = $('#home-count');
-        if (count) count.textContent = filtered.length + (filtered.length === 1 ? ' material' : ' materiais');
-        if (grid) {
-          grid.innerHTML = renderGrid(filtered);
-          bindGridEvents(grid);
-        }
-      }
-    });
-
-    $('#auth-btn').addEventListener('click', function () {
-      showAuthScreen('login');
-    });
-
-    $('#back-to-blog').addEventListener('click', function (e) {
-      e.preventDefault();
-      showAppScreen();
-      setRoute('home');
-    });
-
-    $$('.tab').forEach(function (t) {
-      t.addEventListener('click', function () {
-        switchAuthTab(t.getAttribute('data-tab'));
-      });
-    });
-
-    $('#login-form').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      var email = $('#login-email').value.trim();
-      var password = $('#login-password').value;
-      var errEl = $('#login-error');
-      var btn = $('#login-submit');
-      errEl.hidden = true;
-
-      if (!email || !password) {
-        errEl.textContent = 'Informe e-mail e senha.';
-        errEl.hidden = false;
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = 'Entrando...';
-
-      var res = await sb.auth.signInWithPassword({ email: email, password: password });
-      btn.disabled = false;
-      btn.textContent = 'Entrar';
-
-      if (res.error) {
-        errEl.textContent = res.error.message || 'E-mail ou senha inválidos.';
-        errEl.hidden = false;
-        return;
-      }
-
-      state.session = res.data.session;
-      await loadProfile(state.session.user);
-      await refreshAll();
-      toast('Bem-vindo(a), ' + (state.profile.full_name || state.profile.email) + '!', 'success');
-      showAppScreen();
-    });
-
-    $('#signup-form').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      var fullName = $('#signup-name').value.trim();
-      var email = $('#signup-email').value.trim();
-      var whatsapp = $('#signup-whatsapp').value.trim();
-      var password = $('#signup-password').value;
-      var errEl = $('#signup-error');
-      var btn = $('#signup-submit');
-      errEl.hidden = true;
-
-      if (!fullName || !email || password.length < 6) {
-        errEl.textContent = 'Preencha nome, e-mail e uma senha com pelo menos 6 caracteres.';
-        errEl.hidden = false;
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = 'Enviando...';
-
-      var res = await sb.auth.signUp({
-        email: email,
-        password: password,
-        options: {
-          data: { full_name: fullName, whatsapp: whatsapp || null }
-        }
-      });
-
-      btn.disabled = false;
-      btn.textContent = 'Enviar solicitação';
-
-      if (res.error) {
-        errEl.textContent = res.error.message || 'Não foi possível criar a solicitação.';
-        errEl.hidden = false;
-        return;
-      }
-
-      if (res.data && res.data.user) {
-        await sb.from('profiles').upsert({
-          id: res.data.user.id,
-          email: email.toLowerCase(),
-          full_name: fullName,
-          whatsapp: whatsapp || null,
-          role: 'user',
-          approved: false
-        }, { onConflict: 'id' });
-      }
-
-      toast('Solicitação enviada! Aguarde a aprovação da administração.', 'success');
-      switchAuthTab('login');
-      $('#login-email').value = email;
-    });
-
-    $('#logout-btn').addEventListener('click', async function () {
-      await sb.auth.signOut();
-      state.session = null;
-      state.profile = null;
-      state.profilesList = [];
-      state.visitorsList = [];
-      state.pendingCount = 0;
-      await refreshAll();
-      toast('Você saiu da conta.', 'success');
-      renderRoute();
-    });
-
-    $('#visitor-modal-close').addEventListener('click', closeVisitorModal);
-    $('#visitor-form').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      var name = $('#v-name').value.trim();
-      var email = $('#v-email').value.trim();
-      var whatsapp = $('#v-whatsapp').value.trim();
-      var errEl = $('#visitor-error');
-
-      if (!name) {
-        errEl.textContent = 'Informe seu nome completo.';
-        errEl.hidden = false;
-        return;
-      }
-      if (!email && !whatsapp) {
-        errEl.textContent = 'Informe ao menos um e-mail ou WhatsApp.';
-        errEl.hidden = false;
-        return;
-      }
-
-      var vObj = { name: name, email: email, whatsapp: whatsapp };
-      saveStoredVisitor(vObj);
-      await recordVisitorIdentity(vObj);
-
-      var cb = state.pendingVisitorAction;
-      closeVisitorModal();
-      if (typeof cb === 'function') cb(vObj);
-    });
-
-    $('#viewer-close-btn').addEventListener('click', closeImageViewer);
-    var viewerModal = $('#image-viewer-modal');
-    if (viewerModal) {
-      viewerModal.addEventListener('click', function (e) {
-        if (e.target === viewerModal) closeImageViewer();
-      });
+      toast('Enviado para análise! Um administrador irá revisar antes de publicar.', 'success');
+      if (location.hash === '#/home') route();
+      else location.hash = '#/home';
     }
   }
 
-  async function init() {
-    applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
-    state.visitor = loadStoredVisitor();
-    bindGlobalEvents();
-
-    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-      $('#splash').hidden = true;
-      $('#app').hidden = false;
-      $('#view').innerHTML = '<div class="empty"><h3>Falha ao iniciar o cliente</h3><p>Verifique a conexão com a internet e recarregue a página.</p></div>';
-      return;
-    }
-
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    var sessionRes = await sb.auth.getSession();
-    state.session = sessionRes.data && sessionRes.data.session ? sessionRes.data.session : null;
-
-    if (state.session && state.session.user) {
-      await loadProfile(state.session.user);
-    }
-
-    await refreshAll();
-    showAppScreen();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  // ---------- Página: sobre ----------
+  function renderAbout() {
+    if (!view) return;
+    view.replaceChildren($('#tpl-about').content.cloneNode(true));
+    $$('[data-site-name]', view).forEach((n) => { n.textContent = SITE; });
   }
 })();
