@@ -72,6 +72,7 @@ body {
 }
 [hidden] { display: none !important; }
 img, svg { display: block; max-width: 100%; }
+svg { width: 24px; height: 24px; }
 h1, h2, h3, h4 { font-family: var(--font-head); line-height: 1.2; margin: 0; letter-spacing: -.01em; }
 p { margin: 0; }
 a { color: var(--accent); }
