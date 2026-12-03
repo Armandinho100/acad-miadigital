@@ -14,27 +14,32 @@
   <link rel="icon" type="image/jpeg" href="academia_digital.jpeg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a href="#view" class="skip-link">Pular para o conteúdo</a>
+
   <noscript>
     <p style="padding:2rem;text-align:center">Este site precisa de JavaScript ativado.</p>
   </noscript>
 
   <div id="splash" class="splash" aria-label="Carregando">
-    <div class="spinner"></div>
+    <div class="spinner" aria-hidden="true"></div>
+    <p>Carregando…</p>
   </div>
 
   <!-- Aviso caso config.js ainda não tenha sido preenchido -->
-  <section id="setup-warning" class="auth" hidden>
+  <section id="setup-warning" class="auth-wrap" hidden>
     <div class="auth-card">
       <div class="auth-brand">
         <span class="logo">
           <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
         </span>
-        <span class="brand-kicker">Campus III · Letras</span>
-        <h1 data-site-name>Blog letras campus III</h1>
+        <div>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
+        </div>
       </div>
       <h2>Configuração pendente</h2>
       <p class="lead" style="margin-top:.6rem">
@@ -48,21 +53,23 @@
   </section>
 
   <!-- Tela de conta aguardando aprovação de um administrador -->
-  <section id="pending-view" class="auth" hidden>
+  <section id="pending-view" class="auth-wrap" hidden>
     <div class="auth-card" style="text-align:center">
-      <div class="auth-brand">
+      <div class="auth-brand" style="justify-content:center;text-align:left">
         <span class="logo">
           <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
         </span>
-        <span class="brand-kicker">Campus III · Letras</span>
-        <h1 data-site-name>Blog letras campus III</h1>
+        <div>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
+        </div>
       </div>
       <h2>Cadastro em análise</h2>
       <p class="lead" style="margin-top:.75rem">
         Olá, <strong id="pending-user-name">aluno</strong>! Sua solicitação de acesso foi recebida.
       </p>
       <p class="hint" style="margin-top:.75rem;line-height:1.6">
-        Um administrador precisa aprovar sua entrada antes que você possa visualizar, baixar ou enviar materiais no site.
+        Um administrador precisa aprovar sua entrada antes que você possa acessar recursos restritos no site.
         Esta tela verifica a aprovação automaticamente.
       </p>
       <div class="form-actions" style="justify-content:center;margin-top:1.5rem">
@@ -73,15 +80,17 @@
   </section>
 
   <!-- Tela de login / acesso administrativo -->
-  <section id="auth-view" class="auth" hidden>
+  <section id="auth-view" class="auth-wrap" hidden>
     <div class="auth-card">
       <div class="auth-brand">
         <span class="logo">
           <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
         </span>
-        <span class="brand-kicker">Campus III · Letras</span>
-        <h1 data-site-name>Blog letras campus III</h1>
-        <p class="hint">Área de acesso para administradores e colaboradores.</p>
+        <div>
+          <span class="eyebrow">Campus III · Letras</span>
+          <h1 data-site-name>Blog letras campus III</h1>
+          <p>Área de acesso para administradores e colaboradores.</p>
+        </div>
       </div>
 
       <div class="tabs" role="tablist">
@@ -130,6 +139,7 @@
         </label>
         <p class="form-error" role="alert" hidden></p>
         <button type="submit" class="btn btn-primary btn-block">Solicitar cadastro</button>
+        <a href="#/home" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
       </form>
     </div>
   </section>
@@ -164,8 +174,11 @@
         </div>
 
         <button type="button" class="icon-btn" id="theme-btn" aria-label="Alternar tema" title="Alternar tema claro/escuro">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>
+          </svg>
+          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
           </svg>
         </button>
 
@@ -211,17 +224,17 @@
 
     <!-- Botões flutuantes (FAB) -->
     <div class="fab-stack" aria-label="Ações rápidas">
-      <button type="button" id="fab-top" class="fab-btn fab-secondary" aria-label="Voltar ao topo" title="Voltar ao topo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m18 15-6-6-6 6"/>
-        </svg>
-      </button>
-      <a href="#/enviar" id="fab-upload" class="fab-btn fab-primary" aria-label="Enviar material" title="Enviar material">
+      <a href="#/enviar" id="fab-upload" class="fab fab-primary" aria-label="Enviar material" title="Enviar material">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 5v14M5 12h14"/>
         </svg>
         <span class="fab-label">Enviar</span>
       </a>
+      <button type="button" id="fab-top" class="fab fab-top" aria-label="Voltar ao topo" title="Voltar ao topo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m18 15-6-6-6 6"/>
+        </svg>
+      </button>
     </div>
 
     <footer class="footer">
@@ -349,7 +362,7 @@
             <div>
               <p class="eyebrow">Diretório de Contatos</p>
               <h2>Integrantes do site</h2>
-              <p class="lead">Acesso rápido aos dados de contato (celular e e-mail) de todos os alunos e administradores cadastrados.</p>
+              <p class="lead">Acesso rápido aos dados de contato (celular e e-mail) de todos os alunos, fichas de acesso e administradores cadastrados.</p>
             </div>
           </header>
 
@@ -360,6 +373,7 @@
             <button type="button" class="pill-btn" data-mfilter="admin">Administradores</button>
             <button type="button" class="pill-btn" data-mfilter="approved">Alunos aprovados</button>
             <button type="button" class="pill-btn" data-mfilter="pending">Aguardando aprovação</button>
+            <button type="button" class="pill-btn" data-mfilter="visitors">Fichas de acesso</button>
           </div>
 
           <div class="toolbar">
@@ -367,7 +381,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
               </svg>
-              <input id="members-q" type="search" placeholder="Buscar integrante por nome, e-mail ou celular…" autocomplete="off">
+              <input id="members-q" type="search" placeholder="Buscar integrante por nome, e-mail, curso ou celular…" autocomplete="off">
             </div>
             <select id="members-sort" aria-label="Ordenar integrantes">
               <option value="az">Nome (A – Z)</option>
@@ -397,7 +411,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
           <div>
             <h3>Solicitações de acesso de alunos</h3>
-            <p class="hint">Apenas alunos aprovados podem acessar o site e publicar arquivos.</p>
+            <p class="hint">Alunos aprovados podem acessar materiais privados compartilhados com eles.</p>
           </div>
           <span class="count" id="users-mod-count" style="margin:0"></span>
         </div>
@@ -473,9 +487,9 @@
           <label for="up-file"><span>Arquivo <small>(opcional)</small></span></label>
           <input id="up-file" name="file" type="file" class="file-input"
                  accept=".pdf,.zip,.rar,.7z,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mp3">
-          <div id="file-preview" class="file-chip" hidden>
+          <div id="file-preview" class="file-preview" hidden>
             <span id="file-preview-text"></span>
-            <button type="button" class="chip-clear" id="clear-file-btn" aria-label="Remover arquivo" title="Remover arquivo">
+            <button type="button" class="btn btn-sm btn-icon-only" id="clear-file-btn" aria-label="Remover arquivo" title="Remover arquivo">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12"/>
               </svg>
@@ -487,7 +501,7 @@
         <div class="field">
           <label for="up-cover"><span>Imagem de capa <small>(opcional)</small></span></label>
           <input id="up-cover" name="cover" type="file" class="file-input" accept="image/png,image/jpeg,image/webp,image/gif">
-          <div id="cover-preview-wrap" class="cover-preview-wrap" hidden>
+          <div id="cover-preview-wrap" class="cover-preview" hidden>
             <img id="cover-preview-img" src="" alt="Pré-visualização da capa">
             <button type="button" class="btn btn-sm btn-danger" id="clear-cover-btn">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -498,6 +512,69 @@
           </div>
           <small class="hint">PNG, JPG, WEBP ou GIF, até 5 MB.</small>
         </div>
+
+        <fieldset class="catalog-fieldset">
+          <legend>Ficha de catalogação acadêmica <small>(opcional)</small></legend>
+          <div class="field-grid-2">
+            <label class="field">
+              <span>Aluno(a) / Autor(a)</span>
+              <input name="student_name" type="text" maxlength="100" placeholder="Nome do autor do trabalho">
+            </label>
+            <label class="field">
+              <span>Professora / Orientadora</span>
+              <input name="teacher_name" type="text" maxlength="100" placeholder="Nome do docente">
+            </label>
+          </div>
+          <div class="field-grid-2">
+            <label class="field">
+              <span>Curso específico / Disciplina</span>
+              <input name="course_name" type="text" maxlength="100" placeholder="Ex.: Letras Português, Literatura Brasileira…">
+            </label>
+            <label class="field">
+              <span>Data / Semestre de criação</span>
+              <input name="work_date" type="text" maxlength="40" placeholder="Ex.: 2026.1 ou 15/10/2026">
+            </label>
+          </div>
+          <label class="field">
+            <span>Material / Recursos utilizados</span>
+            <input name="materials_used" type="text" maxlength="200" placeholder="Ex.: Slides, bibliografia comentada, corpus textual…">
+          </label>
+          <label class="field" style="margin-bottom:0">
+            <span>Observações acadêmicas</span>
+            <textarea name="academic_notes" rows="2" maxlength="500" placeholder="Informações adicionais sobre o trabalho"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset id="visitor-identity-box" class="catalog-fieldset">
+          <legend>Sua identificação rápida <small>(opcional, salva no navegador)</small></legend>
+          <p id="visitor-identity-saved-hint" class="hint" style="margin-bottom:.75rem" hidden></p>
+          <div id="visitor-identity-fields">
+            <div class="field-grid-2">
+              <label class="field">
+                <span>Seu nome</span>
+                <input name="visitor_name" type="text" maxlength="100" placeholder="Como devemos identificar você">
+              </label>
+              <label class="field">
+                <span>E-mail</span>
+                <input name="visitor_email" type="email" maxlength="120" placeholder="seuemail@exemplo.com">
+              </label>
+            </div>
+            <div class="field-grid-3">
+              <label class="field">
+                <span>WhatsApp</span>
+                <input name="visitor_whatsapp" type="tel" maxlength="20" placeholder="(98) 99999-9999">
+              </label>
+              <label class="field">
+                <span>Curso</span>
+                <input name="visitor_course" type="text" maxlength="80" placeholder="Ex.: Letras">
+              </label>
+              <label class="field" style="margin-bottom:0">
+                <span>Turma / Período</span>
+                <input name="visitor_classroom" type="text" maxlength="40" placeholder="Ex.: 4º período">
+              </label>
+            </div>
+          </div>
+        </fieldset>
 
         <p class="form-error" id="upload-error" role="alert" hidden></p>
 
