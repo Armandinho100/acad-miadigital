@@ -1,886 +1,498 @@
-/* =====================================================
-   BLOG LETRAS CAMPUS III — identidade editorial escura/clara
-   ===================================================== */
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07080c">
+  <meta name="color-scheme" content="dark light">
+  <title>Blog letras campus III</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    try {
+      const t = localStorage.getItem('blc3-theme');
+      if (t === 'light' || t === 'dark') {
+        document.documentElement.setAttribute('data-theme', t);
+        const m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'dark' ? '#07080c' : '#f3f5f9');
+      }
+    } catch (_) {}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir para o conteúdo</a>
 
-:root {
-  --bg: #07080c;
-  --surface: #0e1018;
-  --surface-2: #151924;
-  --text: #f3f5f9;
-  --muted: #98a2b3;
-  --border: rgba(255, 255, 255, .09);
-  --accent: #38bdf8;
-  --accent-2: #c084fc;
-  --accent-ink: #041018;
-  --danger: #fb7185;
-  --ok: #34d399;
-  --shadow: 0 14px 36px rgba(0, 0, 0, .42);
+  <div id="splash" class="splash" role="status" aria-live="polite">
+    <div class="logo" aria-hidden="true"><span>L3</span></div>
+    <p>Carregando…</p>
+  </div>
 
-  /* Cores por categoria */
-  --c-jogos: #34d399;
-  --c-estagio: #38bdf8;
-  --c-enade: #fbbf24;
-  --c-extensao: #f472b6;
-  --c-pesquisa: #a78bfa;
-  --c-tcc: #2dd4bf;
-  --c-eventos: #fb923c;
-  --c-publicacoes: #60a5fa;
+  <section id="auth-view" class="auth-wrap" hidden aria-label="Acesso administrativo">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="logo" aria-hidden="true"><span>L3</span></div>
+        <div>
+          <h1 data-site-name>Blog letras campus III</h1>
+          <p>Acesso administrativo</p>
+        </div>
+      </div>
 
-  --radius: 16px;
-  --font: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-head: "Fraunces", Georgia, serif;
-}
+      <p class="auth-intro">
+        O site está aberto para leitura e envio de materiais. Entre com sua conta de administrador para moderar envios, gerenciar o mural e acessar a pasta de integrantes.
+      </p>
 
-[data-theme="light"] {
-  --bg: #f3f5f9;
-  --surface: #ffffff;
-  --surface-2: #eef2f7;
-  --text: #0f172a;
-  --muted: #526074;
-  --border: rgba(15, 23, 42, .11);
-  --accent: #0284c7;
-  --accent-2: #9333ea;
-  --accent-ink: #ffffff;
-  --danger: #e11d48;
-  --ok: #059669;
-  --shadow: 0 10px 28px rgba(15, 23, 42, .08);
+      <form id="form-login" class="form" novalidate>
+        <div class="field">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" name="email" type="email" autocomplete="email" placeholder="admin@exemplo.com" required>
+        </div>
+        <div class="field">
+          <label for="login-pass">Senha</label>
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+        </div>
+        <label class="check"><input type="checkbox" class="toggle-pass"> Mostrar senha</label>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      </form>
 
-  --c-jogos: #059669;
-  --c-estagio: #0284c7;
-  --c-enade: #d97706;
-  --c-extensao: #db2777;
-  --c-pesquisa: #7c3aed;
-  --c-tcc: #0d9488;
-  --c-eventos: #ea580c;
-  --c-publicacoes: #2563eb;
-}
+      <button type="button" class="btn btn-block" style="margin-top:.65rem;" onclick="window.location.hash='#/home'; document.getElementById('auth-view').hidden=true; document.getElementById('app').hidden=false;">
+        Voltar ao site público
+      </button>
+    </div>
+  </section>
 
-*, *::before, *::after { box-sizing: border-box; }
-html { line-height: 1.5; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-body {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 16px;
-  color: var(--text);
-  background:
-    radial-gradient(900px 520px at 8% -6%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 60%),
-    radial-gradient(760px 480px at 94% 0%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 60%),
-    var(--bg);
-  min-height: 100vh;
-  overflow-x: clip;
-  -webkit-font-smoothing: antialiased;
-}
-[hidden] { display: none !important; }
-img, svg { display: block; max-width: 100%; }
-svg { width: 24px; height: 24px; }
-h1, h2, h3, h4 { font-family: var(--font-head); line-height: 1.2; margin: 0; letter-spacing: -.01em; }
-p { margin: 0; }
-a { color: var(--accent); }
-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  <section id="pending-view" class="auth-wrap" hidden aria-label="Aguardando aprovação">
+    <div class="auth-card" style="text-align:center">
+      <div class="logo" style="margin:0 auto 1rem" aria-hidden="true"><span>L3</span></div>
+      <h2>Cadastro aguardando aprovação</h2>
+      <p class="auth-intro">
+        Sua conta foi criada, mas ainda precisa ser aprovada por um administrador do <strong data-site-name>Blog letras campus III</strong>.
+      </p>
+      <button type="button" id="pending-refresh-btn" class="btn btn-primary btn-block">Verificar novamente</button>
+      <button type="button" id="pending-logout-btn" class="btn btn-block" style="margin-top:.6rem">Sair</button>
+    </div>
+  </section>
 
-.skip-link {
-  position: fixed; left: -9999px; top: 0; z-index: 100;
-  background: var(--accent); color: var(--accent-ink);
-  padding: .75rem 1.25rem; border-radius: 0 0 12px 0; font-weight: 700;
-}
-.skip-link:focus { left: 0; }
+  <div id="app" hidden>
+    <header class="topbar">
+      <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
+      <a class="brand" href="#/home">
+        <div class="logo" aria-hidden="true"><span>L3</span></div>
+        <div class="brand-text">
+          <span class="brand-title" data-site-name>Blog letras campus III</span>
+          <span class="brand-sub">Acervo, avisos e produções do curso</span>
+        </div>
+      </a>
 
-/* ---------- Splash ---------- */
-.splash { position: fixed; inset: 0; display: grid; place-content: center; gap: 1rem; text-align: center; background: var(--bg); }
-.splash p { color: var(--muted); font-size: .95rem; }
+      <nav id="nav" class="nav" aria-label="Navegação principal">
+        <a href="#/home" data-route="home">Home</a>
+        <a href="#/pesquisa" data-route="pesquisa">Pesquisa</a>
+        <a href="#/extensao" data-route="extensao">Extensão</a>
+        <a href="#/estagio" data-route="estagio">Estágio</a>
+        <a href="#/tcc" data-route="tcc">TCC</a>
+        <a href="#/enade" data-route="enade">Enade</a>
+        <a href="#/eventos" data-route="eventos">Eventos</a>
+        <a href="#/publicacoes" data-route="publicacoes">Publicações</a>
+        <a href="#/jogos" data-route="jogos">Jogos</a>
+        <a href="#/integrantes" data-route="integrantes" id="nav-members" hidden>Integrantes</a>
+        <a href="#/moderacao" data-route="moderacao" id="nav-mod" hidden>Moderação <span id="mod-badge" class="badge-count" hidden>0</span></a>
+        <a href="#/enviar" data-route="enviar">Enviar</a>
+        <a href="#/sobre" data-route="sobre">Sobre</a>
+      </nav>
 
-.logo {
-  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; flex-shrink: 0;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--accent-ink); font-family: var(--font-head); font-weight: 700; font-size: 1.25rem;
-}
+      <div class="nav-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        <input id="global-q" type="search" placeholder="Buscar materiais…" autocomplete="off" aria-label="Buscar materiais">
+      </div>
 
-/* ---------- Botões e campos ---------- */
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-  min-height: 44px; padding: .6rem 1.15rem; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-  font: 600 .95rem/1 var(--font); text-decoration: none; cursor: pointer;
-  transition: transform .15s, background .15s, border-color .15s, box-shadow .15s;
-}
-.btn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
-.btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+      <div class="top-actions">
+        <div class="user-chip" id="user-chip">
+          <span id="user-name">Visitante</span>
+          <span id="admin-badge" class="badge-admin" hidden>ADM</span>
+        </div>
+        <button type="button" id="theme-btn" class="icon-btn" aria-label="Alternar tema claro ou escuro" title="Alternar tema">
+          <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button type="button" id="logout-btn" class="btn btn-sm">Entrar ADM</button>
+        <button type="button" id="menu-btn" class="icon-btn menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+    </header>
 
-.btn-primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
-.btn-primary:hover { background: color-mix(in srgb, var(--accent) 86%, white); border-color: transparent; }
+    <main id="main" class="container">
+      <div id="setup-warning" class="panel" hidden>
+        <h2>Quase lá: configure o Supabase</h2>
+        <p class="lead">Abra o arquivo <code>config.js</code> e cole a URL e a chave pública do seu projeto Supabase.</p>
+      </div>
+      <div id="view" role="region" aria-live="polite"></div>
+    </main>
 
-.btn-whatsapp {
-  background: color-mix(in srgb, var(--ok) 15%, var(--surface-2));
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
-  color: var(--ok);
-}
-.btn-whatsapp:hover {
-  background: color-mix(in srgb, var(--ok) 24%, var(--surface-2));
-  border-color: var(--ok);
-}
+    <footer class="footer">
+      <p><span data-site-name>Blog letras campus III</span> · © <span id="year"></span></p>
+    </footer>
+  </div>
 
-.btn-danger { background: transparent; border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
-.btn-danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+  <div class="fab-stack" aria-label="Atalhos rápidos">
+    <a href="#/enviar" id="fab-upload" class="fab fab-primary" aria-label="Enviar material" title="Enviar material">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <span class="fab-label">Enviar</span>
+    </a>
+    <button type="button" id="fab-top" class="fab fab-top" aria-label="Voltar ao topo" title="Voltar ao topo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m18 15-6-6-6 6"/>
+      </svg>
+    </button>
+  </div>
 
-.btn-sm { min-height: 36px; padding: .45rem .85rem; font-size: .85rem; border-radius: 10px; }
-.btn-icon-only { width: 36px; padding: 0; flex: 0 0 auto; }
-.btn-block { width: 100%; }
+  <dialog id="access-modal" class="modal" aria-labelledby="access-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="access-modal-title">Gerenciar acesso</h3>
+        <button type="button" id="close-access-modal" class="icon-btn" aria-label="Fechar">✕</button>
+      </div>
+      <p class="hint" style="margin-bottom:.75rem;">Escolha quais alunos aprovados podem ver e baixar este material privado.</p>
+      <div class="field">
+        <input id="access-search" type="search" placeholder="Buscar aluno pelo nome…" autocomplete="off">
+      </div>
+      <div id="access-users-list" class="users-checklist" role="group" aria-label="Alunos com acesso"></div>
+      <div class="form-actions" style="margin-top:1rem;">
+        <button type="button" id="save-access-btn" class="btn btn-primary btn-sm">Salvar permissões</button>
+        <button type="button" id="cancel-access-btn" class="btn btn-sm">Cancelar</button>
+      </div>
+    </div>
+  </dialog>
 
-.icon-btn {
-  display: grid; place-items: center; min-width: 42px; height: 42px; padding: 0 .6rem; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-  cursor: pointer; font: inherit; transition: border-color .15s, background .15s;
-}
-.icon-btn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.icon-btn svg { width: 20px; height: 20px; }
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-[data-theme="dark"] .i-sun { display: none; }
-[data-theme="light"] .i-moon { display: none; }
+  <!-- Template: Listagem + Mural de Avisos -->
+  <template id="tpl-list">
+    <div class="page">
+      <div class="page-head hero-banner">
+        <div>
+          <p class="eyebrow" id="list-eyebrow">Categoria</p>
+          <h2 id="list-title">Materiais</h2>
+          <p class="lead" id="list-sub"></p>
+        </div>
+      </div>
 
-.field { display: grid; gap: .4rem; margin-bottom: 1rem; }
-label { font-weight: 600; font-size: .9rem; }
-.hint { color: var(--muted); font-size: .82rem; }
+      <section id="board-section" class="board" hidden aria-label="Mural de avisos">
+        <div class="board-head">
+          <div class="board-title-wrap">
+            <span class="board-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </span>
+            <div>
+              <h3>Mural de avisos</h3>
+              <p class="board-sub">Comunicados e atualizações compartilhados pela administração.</p>
+            </div>
+          </div>
+          <button type="button" id="new-notice-btn" class="btn btn-primary btn-sm" hidden>+ Novo aviso</button>
+        </div>
 
-input, select, textarea {
-  width: 100%; min-height: 44px; padding: .65rem .85rem; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-  font: inherit; transition: border-color .15s, box-shadow .15s;
-}
-textarea { min-height: 110px; resize: vertical; }
-input:focus, select:focus, textarea:focus {
-  outline: none; border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-input[type="file"] { padding: .5rem; }
-input[type="file"]::file-selector-button {
-  margin-right: .75rem; padding: .45rem .85rem; border-radius: 9px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  font: 600 .85rem/1 var(--font); cursor: pointer;
-}
+        <form id="notice-form" class="notice-form" hidden novalidate>
+          <h4 id="notice-form-title">Novo aviso no mural</h4>
+          <input type="hidden" name="id">
+          <div class="field">
+            <label for="notice-title">Título *</label>
+            <input id="notice-title" name="title" type="text" maxlength="140" placeholder="Ex.: Prazo de entrega, reunião ou edital" required>
+          </div>
+          <div class="field">
+            <label for="notice-content">Mensagem *</label>
+            <textarea id="notice-content" name="content" rows="3" maxlength="2000" placeholder="Escreva o comunicado para o curso…" required></textarea>
+          </div>
+          <div class="field">
+            <label for="notice-link">Link opcional</label>
+            <input id="notice-link" name="link" type="url" placeholder="https://…">
+          </div>
+          <label class="check"><input type="checkbox" name="pinned"> Fixar no topo do mural</label>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Salvar aviso</button>
+            <button type="button" id="cancel-notice-btn" class="btn btn-sm">Cancelar</button>
+          </div>
+        </form>
 
-.check { display: flex; align-items: center; gap: .55rem; font-weight: 400; color: var(--muted); font-size: .9rem; margin-bottom: 1rem; cursor: pointer; }
-.check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--accent); }
+        <div id="notices-list" class="notices-list"></div>
+        <div id="notices-more-wrap" class="notices-more-wrap" hidden>
+          <button type="button" id="notices-more-btn" class="btn btn-sm">Ver mais avisos</button>
+        </div>
+      </section>
 
-.form-error {
-  padding: .7rem .9rem; border-radius: 12px; margin-bottom: 1rem; font-size: .9rem;
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger);
-}
-.form-actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+      <div id="shortcuts" class="shortcuts" hidden></div>
 
-.file-preview {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-  padding: .6rem .85rem; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);
-  font-size: .88rem; margin-top: .35rem;
-}
-.cover-preview { display: flex; align-items: center; gap: .85rem; margin-top: .45rem; }
-.cover-preview img { width: 120px; height: 68px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+      <div class="list-head">
+        <p id="count" class="count" hidden></p>
+        <select id="sort" aria-label="Ordenar materiais">
+          <option value="recent">Mais recentes</option>
+          <option value="old">Mais antigos</option>
+          <option value="az">A–Z</option>
+        </select>
+      </div>
 
-/* ---------- Botões flutuantes (FAB) ---------- */
-.fab-stack {
-  position: fixed;
-  right: clamp(1rem, 3vw, 1.75rem);
-  bottom: calc(1.15rem + env(safe-area-inset-bottom));
-  z-index: 45;
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: .65rem;
-  pointer-events: none;
-}
-.fab {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  font-family: var(--font);
-  cursor: pointer;
-  text-decoration: none;
-  transition: transform .2s, box-shadow .2s, background .2s, border-color .2s, opacity .2s;
-}
-.fab svg { width: 22px; height: 22px; flex-shrink: 0; }
+      <div id="grid" class="grid"></div>
+    </div>
+  </template>
 
-.fab-primary {
-  height: 54px;
-  padding: 0 1.25rem;
-  gap: .5rem;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent-2) 72%, var(--accent)));
-  border-color: color-mix(in srgb, white 22%, transparent);
-  color: var(--accent-ink);
-  font-weight: 700;
-  font-size: .95rem;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, .38), 0 0 24px color-mix(in srgb, var(--accent) 32%, transparent);
-}
-.fab-primary:hover {
-  transform: translateY(-3px) scale(1.02);
-  box-shadow: 0 16px 34px rgba(0, 0, 0, .45), 0 0 32px color-mix(in srgb, var(--accent) 48%, transparent);
-}
-.fab-primary:active { transform: translateY(-1px) scale(.99); }
-.fab-primary.is-current {
-  box-shadow: 0 10px 24px rgba(0, 0, 0, .35), 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
-}
+  <!-- Template: Pasta Administrativa de Integrantes -->
+  <template id="tpl-members">
+    <div class="page">
+      <div class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Administração · Pasta reservada</p>
+          <h2>Integrantes e contatos</h2>
+          <p class="lead">Pasta administrativa com alunos cadastrados, fichas de acesso de quem enviou material e contatos rápidos.</p>
+        </div>
+      </div>
 
-.fab-top {
-  width: 46px;
-  height: 46px;
-  background: color-mix(in srgb, var(--surface-2) 90%, var(--surface));
-  color: var(--text);
-  box-shadow: var(--shadow);
-  opacity: 0;
-  transform: translateY(12px) scale(.92);
-  pointer-events: none;
-}
-.fab-top.visible {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
-}
-.fab-top:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
-  color: var(--accent);
-}
+      <div class="folder-shell">
+        <div class="folder-tab" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Pasta de Integrantes · Acesso Restrito ADM</span>
+        </div>
 
-/* ---------- Login ADM ---------- */
-.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 1rem; }
-.auth-card {
-  width: 100%; max-width: 420px; padding: 2rem 1.6rem;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow);
-}
-.auth-brand { display: flex; align-items: center; gap: .9rem; margin-bottom: 1.25rem; }
-.auth-brand h1 { font-size: 1.35rem; }
-.auth-brand p { color: var(--muted); font-size: .88rem; margin-top: .15rem; }
-.auth-intro { color: var(--muted); font-size: .92rem; margin-bottom: 1.25rem; }
+        <div class="folder-body">
+          <div id="members-stats" class="stats-row"></div>
 
-.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; padding: .3rem;
-  border-radius: 12px; background: var(--surface-2); margin-bottom: 1.25rem; }
-.tab {
-  min-height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
-  font: 600 .9rem/1 var(--font); cursor: pointer; transition: background .15s, color .15s;
-}
-.tab.active { background: var(--surface); color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .2); }
+          <div id="members-filter-pills" class="category-pills" role="tablist" aria-label="Filtrar pasta de integrantes">
+            <button type="button" class="pill-btn active" data-mfilter="all">Todos</button>
+            <button type="button" class="pill-btn" data-mfilter="admin">Admins</button>
+            <button type="button" class="pill-btn" data-mfilter="approved">Alunos ativos</button>
+            <button type="button" class="pill-btn" data-mfilter="visitors">Fichas de acesso</button>
+            <button type="button" class="pill-btn" data-mfilter="pending">Pendentes</button>
+          </div>
 
-/* ---------- Cabeçalho e navegação ---------- */
-.topbar {
-  position: sticky; top: 0; z-index: 30;
-  display: grid; grid-template-columns: auto 1fr minmax(170px, 280px) auto;
-  grid-template-areas: "brand nav search actions";
-  align-items: center; gap: .65rem 1rem;
-  padding: .65rem clamp(.75rem, 2.5vw, 1.75rem);
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
-}
-.scroll-progress {
-  position: absolute; left: 0; bottom: -1px; height: 2px; width: 0%;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  pointer-events: none; transition: width .08s linear;
-}
-.brand { grid-area: brand; display: flex; align-items: center; gap: .75rem; text-decoration: none; color: var(--text); min-width: 0; }
-.brand-text { display: grid; min-width: 0; }
-.brand-title { font-family: var(--font-head); font-weight: 700; font-size: 1.05rem; line-height: 1.15; white-space: nowrap; }
-.brand-sub { color: var(--muted); font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          <div class="toolbar">
+            <div class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+              <input id="members-q" type="search" placeholder="Buscar por nome, e-mail, curso, turma ou número…" autocomplete="off">
+            </div>
+            <select id="members-sort" aria-label="Ordenar pasta">
+              <option value="az">Ordem alfabética (A–Z)</option>
+              <option value="recent">Mais recentes</option>
+              <option value="role">Por função</option>
+            </select>
+          </div>
 
-.nav { grid-area: nav; display: flex; align-items: center; justify-content: center; gap: .15rem; flex-wrap: wrap; }
-.nav a {
-  position: relative;
-  display: inline-flex; align-items: center; gap: .35rem;
-  padding: .45rem .65rem; border-radius: 10px;
-  color: var(--muted); text-decoration: none; font-weight: 600; font-size: .88rem; white-space: nowrap;
-  transition: color .15s, background .15s;
-}
-.nav a:hover { color: var(--text); background: var(--surface-2); }
-.nav a.active { color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.nav a.active::after {
-  content: ""; position: absolute; left: .65rem; right: .65rem; bottom: 2px; height: 2px;
-  border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent);
-}
-.badge-count {
-  padding: .05rem .45rem; border-radius: 999px; font-size: .72rem; font-weight: 700;
-  background: var(--accent-2); color: var(--accent-ink);
-}
+          <p id="members-count" class="count" hidden></p>
+          <div id="members-grid" class="members-grid"></div>
+        </div>
+      </div>
+    </div>
+  </template>
 
-/* ---------- Busca global no topo ---------- */
-.nav-search { grid-area: search; position: relative; justify-self: end; width: 100%; max-width: 320px; }
-.nav-search svg {
-  position: absolute; left: .8rem; top: 50%; width: 16px; height: 16px;
-  transform: translateY(-50%); color: var(--muted); pointer-events: none;
-}
-.nav-search input {
-  min-height: 40px; padding: .4rem .85rem .4rem 2.3rem;
-  font-size: .9rem; border-radius: 999px; background: var(--surface);
-}
+  <!-- Template: Moderação (apenas admins) -->
+  <template id="tpl-moderation">
+    <div class="page">
+      <div class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Administração</p>
+          <h2>Moderação</h2>
+          <p class="lead">Revise os materiais enviados e aprove ou recuse solicitações pendentes.</p>
+        </div>
+      </div>
 
-.top-actions { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: .45rem; }
-.user-chip {
-  display: inline-flex; align-items: center; gap: .5rem; max-width: 190px;
-  padding: .35rem .8rem; border-radius: 999px; font-size: .84rem; font-weight: 500;
-  background: var(--surface); border: 1px solid var(--border);
-}
-.user-chip > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badge-admin {
-  padding: .1rem .5rem; border-radius: 999px; font-size: .68rem; font-weight: 700;
-  color: var(--accent-ink); background: var(--accent-2); text-transform: uppercase; letter-spacing: .04em;
-}
-.menu-btn { display: none; }
+      <section class="panel" style="margin-bottom:1.5rem;" aria-label="Solicitações de cadastro">
+        <div class="page-head" style="margin-bottom:.85rem;">
+          <div>
+            <h3>Cadastros pendentes</h3>
+            <p class="hint">Alunos que solicitaram acesso antes do modo público.</p>
+          </div>
+          <span id="users-mod-count" class="hint"></span>
+        </div>
+        <div id="pending-users-list" class="pending-users-list"></div>
+      </section>
 
-/* ---------- Conteúdo ---------- */
-.container {
-  width: 100%; max-width: 1180px; margin: 0 auto;
-  padding: 1.85rem clamp(1rem, 3vw, 2rem) 6rem;
-  min-height: calc(100vh - 200px);
-}
-.page.narrow { max-width: 760px; margin: 0 auto; }
-.page-head {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;
-}
-.hero-banner {
-  padding: 1.35rem 1.5rem;
-  border-radius: 20px;
-  border: 1px solid var(--border);
-  background:
-    radial-gradient(620px 220px at 95% 0%, color-mix(in srgb, var(--accent-2) 11%, transparent), transparent 65%),
-    radial-gradient(460px 200px at 0% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 65%),
-    var(--surface);
-  box-shadow: var(--shadow);
-}
-.eyebrow { color: var(--accent); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: .35rem; }
-.page-head h2 { font-size: clamp(1.55rem, 3.8vw, 2.2rem); }
-.lead { color: var(--muted); margin-top: .45rem; max-width: 62ch; }
+      <p id="mod-count" class="count" hidden></p>
+      <div id="mod-grid" class="grid"></div>
+    </div>
+  </template>
 
-.panel {
-  padding: 1.5rem; background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); box-shadow: var(--shadow);
-}
-.prose h3 { font-size: 1.1rem; margin: 1.4rem 0 .6rem; }
-.prose h3:first-child { margin-top: 0; }
-.prose ul { margin: 0; padding-left: 1.2rem; color: var(--muted); display: grid; gap: .4rem; }
-.prose strong { color: var(--text); }
+  <!-- Template: Enviar material -->
+  <template id="tpl-upload">
+    <div class="page narrow">
+      <div class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Compartilhar</p>
+          <h2>Enviar material</h2>
+          <p id="upload-lead" class="lead">Envie um arquivo, um link, ou ambos. Após aprovação da administração, o material ficará visível no site.</p>
+        </div>
+      </div>
 
-/* ---------- Pasta Administrativa: Diretório de Integrantes ---------- */
-.folder-shell { display: flex; flex-direction: column; }
-.folder-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: .55rem;
-  align-self: flex-start;
-  padding: .6rem 1.2rem;
-  border-radius: 16px 16px 0 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
-  border-bottom: none;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, var(--surface)), color-mix(in srgb, var(--accent-2) 14%, var(--surface)));
-  color: var(--accent);
-  font: 700 .78rem var(--font-head);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  position: relative;
-  z-index: 2;
-  margin-bottom: -1px;
-}
-.folder-tab svg { width: 16px; height: 16px; }
-.folder-body {
-  padding: 1.65rem;
-  border-radius: 0 22px 22px 22px;
-  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
-  background:
-    radial-gradient(650px 240px at 96% 0%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 65%),
-    radial-gradient(500px 220px at 0% 100%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
-    var(--surface);
-  box-shadow: var(--shadow);
-}
+      <form id="form-upload" class="panel form" novalidate>
+        <div class="field">
+          <label for="up-category">Categoria *</label>
+          <select id="up-category" name="category" required></select>
+        </div>
 
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: .75rem;
-  margin-bottom: 1.35rem;
-}
-.stat-box {
-  padding: .95rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  display: grid;
-  gap: .2rem;
-}
-.stat-box strong { font-family: var(--font-head); font-size: 1.45rem; color: var(--text); }
-.stat-box span { font-size: .78rem; color: var(--muted); font-weight: 600; }
-.stat-box.accent-1 strong { color: var(--accent); }
-.stat-box.accent-2 strong { color: var(--accent-2); }
+        <fieldset id="visitor-identity-box" class="catalog-fieldset">
+          <legend>Identificação de quem está enviando <small>(salvo para próximos envios)</small></legend>
+          <p id="visitor-identity-saved-hint" class="hint" style="margin-bottom:.65rem;" hidden></p>
+          <div id="visitor-identity-fields">
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="up-visitor-email">E-mail institucional ou pessoal</label>
+                <input id="up-visitor-email" name="visitor_email" type="email" autocomplete="email" placeholder="seu.email@exemplo.com">
+              </div>
+              <div class="field">
+                <label for="up-visitor-name">Seu nome completo</label>
+                <input id="up-visitor-name" name="visitor_name" type="text" maxlength="140" placeholder="Ex.: Maria Clara Silva">
+              </div>
+            </div>
+            <div class="field-grid-3">
+              <div class="field">
+                <label for="up-visitor-whatsapp">WhatsApp / Celular</label>
+                <input id="up-visitor-whatsapp" name="visitor_whatsapp" type="tel" maxlength="30" placeholder="(98) 99999-9999">
+              </div>
+              <div class="field">
+                <label for="up-visitor-course">Curso</label>
+                <input id="up-visitor-course" name="visitor_course" type="text" maxlength="120" placeholder="Ex.: Letras Inglês">
+              </div>
+              <div class="field">
+                <label for="up-visitor-classroom">Turma / Período</label>
+                <input id="up-visitor-classroom" name="visitor_classroom" type="text" maxlength="80" placeholder="Ex.: 2024.1 / 5º período">
+              </div>
+            </div>
+          </div>
+        </fieldset>
 
-.members-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)); gap: 1rem; }
-.member-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: .95rem;
-  padding: 1.15rem;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--surface-2) 78%, var(--surface));
-  transition: transform .18s, border-color .18s, box-shadow .18s;
-}
-.member-card.is-admin { border-left-color: var(--accent-2); }
-.member-card.is-pending { border-left-color: var(--c-extensao); }
-.member-card:hover {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
-  box-shadow: var(--shadow);
-}
-.member-top { display: flex; align-items: center; gap: .85rem; }
-.member-avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font: 700 1rem var(--font-head);
-  color: var(--accent-ink);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  flex-shrink: 0;
-}
-.member-info { min-width: 0; flex: 1; }
-.member-info h3 { font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.member-badges { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin-top: .25rem; }
-.role-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: .12rem .55rem;
-  border-radius: 999px;
-  font-size: .7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-}
-.role-pill.admin { color: var(--accent-ink); background: var(--accent-2); }
-.role-pill.approved {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
-}
-.role-pill.pending {
-  color: var(--c-extensao);
-  background: color-mix(in srgb, var(--c-extensao) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-extensao) 38%, transparent);
-}
-.role-pill.visitor {
-  color: var(--c-enade);
-  background: color-mix(in srgb, var(--c-enade) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-enade) 38%, transparent);
-}
-.member-contacts {
-  display: grid;
-  gap: .5rem;
-  padding: .75rem .85rem;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: .86rem;
-}
-.contact-row { display: flex; align-items: center; gap: .55rem; color: var(--text); min-width: 0; }
-.contact-row svg { width: 15px; height: 15px; color: var(--accent); flex-shrink: 0; }
-.contact-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.member-actions { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
-.member-actions .btn { flex: 1 1 auto; }
+        <div class="field">
+          <label>Quem pode ver?</label>
+          <div class="visibility-group">
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="public" checked>
+              <span>
+                <strong>Público</strong>
+                <small>Qualquer pessoa que acessar o site poderá ver e baixar.</small>
+              </span>
+            </label>
+            <label class="vis-option">
+              <input type="radio" name="visibility" value="private">
+              <span>
+                <strong>Privado (alunos selecionados)</strong>
+                <small>Apenas você, administradores e os alunos marcados poderão acessar.</small>
+              </span>
+            </label>
+          </div>
+        </div>
 
-/* ---------- Mural de Avisos ---------- */
-.board {
-  margin-bottom: 1.5rem;
-  padding: 1.25rem 1.35rem;
-  border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--accent-2) 38%, var(--border));
-  background:
-    radial-gradient(520px 200px at 100% 0%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 65%),
-    radial-gradient(420px 180px at 0% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 65%),
-    var(--surface);
-  box-shadow: var(--shadow);
-}
-.board-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.board-title-wrap { display: flex; align-items: center; gap: .8rem; }
-.board-icon {
-  display: inline-grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0;
-  border-radius: 12px;
-  color: var(--accent-2);
-  background: color-mix(in srgb, var(--accent-2) 14%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--accent-2) 35%, var(--border));
-}
-.board-icon svg { width: 20px; height: 20px; }
-.board-head h3 { font-size: 1.15rem; }
-.board-sub { color: var(--muted); font-size: .84rem; margin-top: .15rem; }
+        <div id="private-users-box" class="private-box" hidden>
+          <div class="field" style="margin-bottom:.6rem;">
+            <label for="up-user-search">Selecionar alunos com acesso</label>
+            <input id="up-user-search" type="search" placeholder="Filtrar aluno por nome…" autocomplete="off">
+          </div>
+          <div id="up-users-list" class="users-checklist" role="group" aria-label="Lista de alunos"></div>
+        </div>
 
-.notice-form {
-  margin-top: 1.1rem;
-  padding: 1.15rem;
-  border-radius: 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.notice-form h4 { font-size: 1rem; margin-bottom: .9rem; color: var(--accent); }
-.notice-form textarea { min-height: 88px; }
+        <div class="field">
+          <label for="up-title">Título *</label>
+          <input id="up-title" name="title" type="text" maxlength="140" required placeholder="Ex.: Resumo de Sintaxe, Relatório de Estágio ou Jogo da Velha">
+        </div>
 
-.notices-list { display: grid; gap: .85rem; margin-top: 1.1rem; }
-.notices-more-wrap { margin-top: .85rem; display: flex; justify-content: center; }
-.notice-item {
-  position: relative;
-  padding: 1rem 1.15rem;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-2) 82%, var(--surface));
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent-2);
-  display: grid; gap: .55rem;
-}
-.notice-item.pinned {
-  border-left-color: var(--accent);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 45%),
-    color-mix(in srgb, var(--surface-2) 88%, var(--surface));
-}
-.notice-top { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-.notice-title-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.notice-title-row h4 { font-size: 1.02rem; }
-.pin-tag {
-  display: inline-flex; align-items: center; gap: .25rem;
-  padding: .15rem .55rem; border-radius: 999px;
-  font-size: .72rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-}
-.notice-body { color: var(--text); font-size: .94rem; white-space: pre-line; overflow-wrap: anywhere; }
-.notice-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-  padding-top: .45rem;
-  border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
-  font-size: .8rem;
-  color: var(--muted);
-}
-.notice-meta { display: flex; align-items: center; gap: .45rem .85rem; flex-wrap: wrap; }
-.notice-updated { display: inline-flex; align-items: center; gap: .35rem; color: var(--accent); font-weight: 500; }
-.notice-updated svg { width: 14px; height: 14px; }
-.notice-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
-.notice-empty {
-  padding: 1rem; border-radius: 12px; text-align: center;
-  border: 1px dashed var(--border); color: var(--muted); font-size: .88rem;
-}
+        <div class="field">
+          <label for="up-desc">Descrição</label>
+          <textarea id="up-desc" name="description" rows="4" maxlength="1000" placeholder="Do que se trata, período, como jogar ou usar, observações…"></textarea>
+          <span class="hint"><span id="desc-count">0/1000</span></span>
+        </div>
 
-/* ---------- Atalhos das categorias (Home) ---------- */
-.shortcuts {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .75rem; margin-bottom: 1.5rem;
-}
-.shortcut {
-  display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .85rem .95rem;
-  border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface);
-  color: var(--text); text-decoration: none;
-  transition: transform .2s, border-color .2s, box-shadow .2s;
-}
-.shortcut:hover { transform: translateY(-3px); border-color: var(--cat); box-shadow: var(--shadow); }
-.shortcut-icon {
-  display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px;
-  color: var(--cat); background: color-mix(in srgb, var(--cat) 14%, transparent);
-}
-.shortcut-icon svg { width: 21px; height: 21px; }
-.shortcut-text { display: grid; min-width: 0; }
-.shortcut-text strong { font-size: .93rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-text small { color: var(--muted); font-size: .76rem; }
+        <fieldset class="catalog-fieldset">
+          <legend>Ficha de catalogação do material <small>(opcional)</small></legend>
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="up-student-name">Nome do(a) aluno(a) / autor(a)</label>
+              <input id="up-student-name" name="student_name" type="text" maxlength="140" placeholder="Ex.: Ana Beatriz Sousa">
+            </div>
+            <div class="field">
+              <label for="up-teacher-name">Nome da professora / orientadora</label>
+              <input id="up-teacher-name" name="teacher_name" type="text" maxlength="140" placeholder="Ex.: Prof.ª Dra. Helena">
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field">
+              <label for="up-course-name">Curso específico</label>
+              <input id="up-course-name" name="course_name" type="text" maxlength="120" placeholder="Ex.: Letras Português / Letras Inglês">
+            </div>
+            <div class="field">
+              <label for="up-work-date">Data de criação do trabalho</label>
+              <input id="up-work-date" name="work_date" type="text" maxlength="60" placeholder="Ex.: 15/10/2026 ou 2026.2">
+            </div>
+          </div>
+          <div class="field">
+            <label for="up-materials-used">Material / Recursos utilizados</label>
+            <input id="up-materials-used" name="materials_used" type="text" maxlength="240" placeholder="Ex.: Slides, corpus literário, planilha, jogo em HTML/ZIP…">
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label for="up-academic-notes">Observações acadêmicas</label>
+            <textarea id="up-academic-notes" name="academic_notes" rows="2" maxlength="600" placeholder="Informações complementares, disciplina, semestre, referência…"></textarea>
+          </div>
+        </fieldset>
 
-.shortcut[data-cat="pesquisa"], #view[data-route="pesquisa"] { --cat: var(--c-pesquisa); }
-.shortcut[data-cat="extensao"], #view[data-route="extensao"] { --cat: var(--c-extensao); }
-.shortcut[data-cat="estagio"], #view[data-route="estagio"] { --cat: var(--c-estagio); }
-.shortcut[data-cat="tcc"], #view[data-route="tcc"] { --cat: var(--c-tcc); }
-.shortcut[data-cat="enade"], #view[data-route="enade"] { --cat: var(--c-enade); }
-.shortcut[data-cat="eventos"], #view[data-route="eventos"] { --cat: var(--c-eventos); }
-.shortcut[data-cat="publicacoes"], #view[data-route="publicacoes"] { --cat: var(--c-publicacoes); }
-.shortcut[data-cat="jogos"], #view[data-route="jogos"] { --cat: var(--c-jogos); }
-#view[data-route] .eyebrow { color: var(--cat, var(--accent)); }
-#view[data-route] .hero-banner { border-left: 4px solid var(--cat, var(--accent)); }
+        <div class="field">
+          <label for="up-link">Link (site, jogo online, drive, artigo…)</label>
+          <input id="up-link" name="link" type="url" placeholder="https://…">
+          <span id="link-hint" class="hint"></span>
+        </div>
 
-/* ---------- Pílulas de filtro ---------- */
-.category-pills {
-  display: flex;
-  align-items: center;
-  gap: .45rem;
-  overflow-x: auto;
-  padding-bottom: .35rem;
-  margin-bottom: 1rem;
-  scrollbar-width: thin;
-}
-.pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  min-height: 36px;
-  padding: .35rem .85rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
-  font: 600 .84rem var(--font);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color .15s, color .15s, background .15s, transform .15s;
-}
-.pill-btn svg { width: 14px; height: 14px; }
-.pill-btn:hover { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-.pill-btn.active { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+        <div class="field">
+          <label for="up-file">Arquivo (até 25 MB)</label>
+          <input id="up-file" name="file" type="file" accept=".pdf,.zip,.rar,.7z,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mp3">
+          <span class="hint">PDF, ZIP/RAR/7Z, DOC/DOCX, PPT/PPTX, XLS/XLXS, TXT, imagens, áudio ou vídeo.</span>
+          <div id="file-preview" class="file-preview" hidden>
+            <span id="file-preview-text"></span>
+            <button type="button" id="clear-file-btn" class="btn btn-sm">Remover</button>
+          </div>
+        </div>
 
-/* ---------- Busca / filtros ---------- */
-.toolbar { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.search { position: relative; flex: 1 1 280px; }
-.search svg { position: absolute; left: .9rem; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-.search input { padding-left: 2.6rem; }
-.toolbar select { flex: 0 1 190px; }
-.count { color: var(--muted); font-size: .88rem; margin: .5rem 0 1rem; }
+        <div class="field">
+          <label for="up-cover">Imagem de capa (opcional, até 5 MB)</label>
+          <input id="up-cover" name="cover" type="file" accept=".png,.jpg,.jpeg,.webp,.gif">
+          <div id="cover-preview-wrap" class="cover-preview" hidden>
+            <img id="cover-preview-img" alt="Prévia da capa">
+            <button type="button" id="clear-cover-btn" class="btn btn-sm">Remover capa</button>
+          </div>
+        </div>
 
-.list-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: .75rem; flex-wrap: wrap; margin: .25rem 0 1rem;
-}
-.list-head .count { margin: 0; }
-.list-head select { width: auto; min-height: 40px; flex: 0 0 auto; margin-left: auto; }
+        <p id="upload-error" class="form-error" role="alert" hidden></p>
 
-/* ---------- Cards ---------- */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1.15rem; }
+        <div class="form-actions">
+          <button type="submit" id="upload-submit-btn" class="btn btn-primary">Enviar para aprovação</button>
+          <a href="#/home" class="btn">Cancelar</a>
+        </div>
+      </form>
+    </div>
+  </template>
 
-.card {
-  --cat: var(--accent);
-  display: flex; flex-direction: column; overflow: hidden;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  border-top: 3px solid color-mix(in srgb, var(--cat) 75%, var(--border));
-  transition: transform .2s, border-color .2s, box-shadow .2s;
-}
-.card[data-cat="jogos"] { --cat: var(--c-jogos); }
-.card[data-cat="estagio"] { --cat: var(--c-estagio); }
-.card[data-cat="enade"] { --cat: var(--c-enade); }
-.card[data-cat="extensao"] { --cat: var(--c-extensao); }
-.card[data-cat="pesquisa"] { --cat: var(--c-pesquisa); }
-.card[data-cat="tcc"] { --cat: var(--c-tcc); }
-.card[data-cat="eventos"] { --cat: var(--c-eventos); }
-.card[data-cat="publicacoes"] { --cat: var(--c-publicacoes); }
-.card:hover {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--cat) 55%, var(--border));
-  border-top-color: var(--cat);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .25), 0 0 24px color-mix(in srgb, var(--cat) 12%, transparent);
-}
-.card-cover {
-  position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden;
-  background:
-    radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--cat) 30%, transparent), transparent 62%),
-    var(--surface-2);
-  color: var(--cat);
-}
-.card-cover img { width: 100%; height: 100%; object-fit: cover; }
-.card-cover > svg { width: 44px; height: 44px; opacity: .85; }
-.badge {
-  position: absolute; left: .75rem; top: .75rem; display: inline-flex; align-items: center; gap: .35rem;
-  padding: .25rem .65rem; border-radius: 999px; font-size: .74rem; font-weight: 700;
-  color: var(--cat); background: color-mix(in srgb, var(--bg) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cat) 45%, transparent);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-}
-.badge svg { width: 14px; height: 14px; }
-.card-body { padding: 1rem 1.1rem .5rem; display: grid; gap: .45rem; flex: 1; align-content: start; }
-.card-body h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
-.desc {
-  color: var(--muted); font-size: .9rem; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-.meta { display: flex; flex-wrap: wrap; gap: .25rem .75rem; color: var(--muted); font-size: .78rem; margin-top: .25rem; }
-.card-actions {
-  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem;
-  padding: .75rem 1.1rem 1.1rem;
-}
-.card-actions .btn-main { flex: 1 1 110px; }
-.card-actions .btn-danger { flex: 0 0 auto; }
+  <!-- Template: Sobre -->
+  <template id="tpl-about">
+    <div class="page narrow">
+      <div class="page-head hero-banner">
+        <div>
+          <p class="eyebrow">Informações</p>
+          <h2>Sobre o <span data-site-name>Blog letras campus III</span></h2>
+        </div>
+      </div>
+      <div class="panel prose">
+        <h3>O que você encontra aqui</h3>
+        <p>
+          Um espaço feito para reunir avisos e materiais do curso de Letras do Campus III — pesquisa, extensão, estágio, TCC, Enade, eventos, publicações e jogos criados pelos alunos.
+        </p>
+        <h3>Como usar</h3>
+        <ul>
+          <li><strong>Navegue</strong> pelas categorias no menu superior ou use a busca para achar o que precisa.</li>
+          <li><strong>Envie</strong> arquivos ou links pela página <strong>Enviar</strong> (ou pelo botão flutuante).</li>
+          <li><strong>Acompanhe</strong> os comunicados e datas no mural de avisos da página inicial.</li>
+        </ul>
+      </div>
+    </div>
+  </template>
 
-/* ---------- Catalogação expansível nos cards e campos extras ---------- */
-.catalog-fieldset {
-  margin: 0 0 1.15rem;
-  padding: 1rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface-2) 65%, var(--surface));
-}
-.catalog-fieldset legend {
-  padding: 0 .45rem;
-  font: 700 .88rem var(--font-head);
-  color: var(--accent);
-}
-.catalog-fieldset legend small {
-  font-weight: 400;
-  color: var(--muted);
-}
-.field-grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .75rem;
-}
-.field-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: .75rem;
-}
-.card-details {
-  margin-top: .55rem;
-  padding: .75rem .85rem;
-  border-radius: 12px;
-  background: var(--surface-2);
-  border: 1px solid color-mix(in srgb, var(--cat, var(--accent)) 35%, var(--border));
-  display: grid;
-  gap: .42rem;
-  font-size: .83rem;
-}
-.detail-row {
-  display: grid;
-  gap: .1rem;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.detail-row strong {
-  font-size: .74rem;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  color: var(--cat, var(--accent));
-}
-.btn-details[aria-expanded="true"] {
-  border-color: var(--cat, var(--accent));
-  color: var(--cat, var(--accent));
-  background: color-mix(in srgb, var(--cat, var(--accent)) 12%, var(--surface-2));
-}
-
-.skeleton { height: 330px; border-radius: var(--radius); border: 1px solid var(--border);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%);
-  background-size: 200% 100%; animation: shimmer 1.4s infinite; }
-@keyframes shimmer { to { background-position: -200% 0; } }
-
-.empty { grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); }
-.empty h3 { color: var(--text); margin-bottom: .5rem; }
-
-/* ---------- Visibilidade Público / Privado & Modal ---------- */
-.visibility-group { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
-.vis-option {
-  display: flex; align-items: flex-start; gap: .6rem;
-  padding: .75rem .85rem; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-2);
-  cursor: pointer; transition: border-color .15s, background .15s;
-}
-.vis-option:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
-.vis-option input { margin-top: .2rem; accent-color: var(--accent); }
-.vis-option strong { display: block; font-size: .92rem; color: var(--text); }
-.vis-option small { display: block; font-size: .78rem; color: var(--muted); line-height: 1.35; }
-
-.private-box {
-  padding: .9rem; border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--accent-2) 40%, var(--border));
-  background: color-mix(in srgb, var(--accent-2) 6%, var(--surface-2));
-}
-.users-checklist {
-  max-height: 210px; overflow-y: auto; display: grid; gap: .35rem;
-  padding: .4rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
-}
-.user-check-item { display: flex; align-items: center; gap: .6rem; padding: .45rem .65rem; border-radius: 8px; font-size: .9rem; cursor: pointer; }
-.user-check-item:hover { background: var(--surface-2); }
-.user-check-item input { width: 17px; height: 17px; accent-color: var(--accent); }
-
-.badge-private { left: auto; right: .75rem; color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 55%, transparent); }
-
-.modal {
-  border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text);
-  padding: 0; width: min(92vw, 460px); box-shadow: var(--shadow);
-}
-.modal::backdrop { background: rgba(0, 0, 0, .65); backdrop-filter: blur(4px); }
-.modal-card { padding: 1.35rem; }
-.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
-.modal-head h3 { font-size: 1.15rem; }
-
-.pending-users-list { display: grid; gap: .65rem; }
-.pending-user-row {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-  padding: .75rem 1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);
-}
-
-.footer { text-align: center; padding: 1.5rem 1rem 2rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--border); }
-
-.toast {
-  position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); z-index: 60;
-  transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
-  max-width: min(92vw, 460px); padding: .8rem 1.1rem; border-radius: 12px;
-  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-  box-shadow: var(--shadow); font-size: .92rem; transition: opacity .2s, transform .2s;
-}
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.success { border-color: var(--accent); }
-.toast.error { border-color: var(--danger); }
-
-/* ---------- Responsivo ---------- */
-@media (max-width: 1060px) {
-  .menu-btn { display: inline-grid; }
-  .topbar { grid-template-areas: "brand search actions"; }
-  .nav {
-    position: absolute; top: 100%; left: 0; right: 0;
-    flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start;
-    padding: .75rem 1rem 1rem; max-height: calc(100vh - 140px); overflow-y: auto;
-    background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
-    display: none;
-  }
-  .nav.open { display: flex; }
-  .nav a { padding: .7rem 1rem; font-size: 1rem; }
-  .nav a.active { background: var(--surface-2); }
-  .nav a.active::after { display: none; }
-}
-
-@media (max-width: 760px) {
-  .topbar {
-    grid-template-columns: 1fr auto; column-gap: .6rem;
-    grid-template-areas: "brand actions" "search search";
-  }
-  .nav-search { max-width: none; padding-bottom: .65rem; }
-  .nav-search svg { top: calc(50% - .33rem); }
-  .nav-search input { min-height: 44px; font-size: 1rem; }
-}
-
-@media (max-width: 680px) {
-  .field-grid-2, .field-grid-3 { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 640px) {
-  .user-chip { display: none; }
-  .topbar .logo { width: 44px; height: 44px; border-radius: 12px; }
-  .brand { gap: .6rem; }
-  .brand-sub { display: none; }
-  .brand-title { font-size: .95rem; white-space: normal; line-height: 1.2; }
-  .icon-btn { min-width: 38px; height: 38px; padding: 0 .5rem; }
-  .top-actions { gap: .3rem; }
-  .fab-label { display: none; }
-  .fab-primary { width: 56px; height: 56px; padding: 0; }
-  .folder-body { padding: 1.15rem; border-radius: 0 18px 18px 18px; }
-}
-
-@media (max-width: 860px) {
-  .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 520px) {
-  .shortcut { gap: .55rem; padding: .7rem; }
-  .shortcut-icon { width: 36px; height: 36px; }
-  .container { padding-top: 1.25rem; }
-  .grid, .members-grid { grid-template-columns: 1fr; }
-  .form-actions .btn { flex: 1; }
-  .toolbar select { flex: 1 1 100%; }
-  .auth-card { padding: 1.5rem 1.1rem; }
-  .board { padding: 1rem; }
-  .hero-banner { padding: 1.1rem 1.15rem; }
-  .visibility-group { grid-template-columns: 1fr; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-}
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
