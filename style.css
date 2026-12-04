@@ -454,7 +454,6 @@ input[type="file"]::file-selector-button {
   transition: transform .18s, border-color .18s, box-shadow .18s;
 }
 .member-card.is-admin { border-left-color: var(--accent-2); }
-.member-card.is-pending { border-left-color: var(--c-extensao); }
 .member-card:hover {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--accent) 52%, var(--border));
@@ -490,11 +489,6 @@ input[type="file"]::file-selector-button {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
-}
-.role-pill.pending {
-  color: var(--c-extensao);
-  background: color-mix(in srgb, var(--c-extensao) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c-extensao) 38%, transparent);
 }
 .role-pill.visitor {
   color: var(--c-enade);
@@ -770,48 +764,8 @@ input[type="file"]::file-selector-button {
 .empty { grid-column: 1 / -1; text-align: center; padding: 3rem 1rem; color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); }
 .empty h3 { color: var(--text); margin-bottom: .5rem; }
 
-/* ---------- Visibilidade Público / Privado & Modal ---------- */
-.visibility-group { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
-.vis-option {
-  display: flex; align-items: flex-start; gap: .6rem;
-  padding: .75rem .85rem; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface-2);
-  cursor: pointer; transition: border-color .15s, background .15s;
-}
-.vis-option:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); }
-.vis-option input { width: 17px; height: 17px; min-height: 0; margin-top: .2rem; accent-color: var(--accent); }
-.vis-option strong { display: block; font-size: .92rem; color: var(--text); }
-.vis-option small { display: block; font-size: .78rem; color: var(--muted); line-height: 1.35; }
-
-.private-box {
-  padding: .9rem; border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--accent-2) 40%, var(--border));
-  background: color-mix(in srgb, var(--accent-2) 6%, var(--surface-2));
-}
-.users-checklist {
-  max-height: 210px; overflow-y: auto; display: grid; gap: .35rem;
-  padding: .4rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
-}
-.user-check-item { display: flex; align-items: center; gap: .6rem; padding: .45rem .65rem; border-radius: 8px; font-size: .9rem; cursor: pointer; }
-.user-check-item:hover { background: var(--surface-2); }
-.user-check-item input { width: 17px; height: 17px; min-height: 0; accent-color: var(--accent); }
-
+/* ---------- Selo de material privado (conteúdo antigo, visível só ao admin) ---------- */
 .badge-private { left: auto; right: .75rem; color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 55%, transparent); }
-
-.modal {
-  border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text);
-  padding: 0; width: min(92vw, 460px); box-shadow: var(--shadow);
-}
-.modal::backdrop { background: rgba(0, 0, 0, .65); backdrop-filter: blur(4px); }
-.modal-card { padding: 1.35rem; }
-.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: .75rem; }
-.modal-head h3 { font-size: 1.15rem; }
-
-.pending-users-list { display: grid; gap: .65rem; }
-.pending-user-row {
-  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-  padding: .75rem 1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);
-}
 
 .footer { text-align: center; padding: 1.5rem 1rem 2rem; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--border); }
 
@@ -882,7 +836,6 @@ input[type="file"]::file-selector-button {
   .auth-card { padding: 1.5rem 1.1rem; }
   .board { padding: 1rem; }
   .hero-banner { padding: 1.1rem 1.15rem; }
-  .visibility-group { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
