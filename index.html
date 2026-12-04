@@ -175,29 +175,6 @@
     </footer>
   </div>
 
-  <!-- Modal para gerenciar acesso de materiais privados -->
-  <dialog id="access-modal" class="modal">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3 id="access-modal-title">Gerenciar acesso</h3>
-        <button type="button" class="icon-btn" id="close-access-modal" aria-label="Fechar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12"/>
-          </svg>
-        </button>
-      </div>
-      <p class="hint" style="margin-bottom:.85rem">Selecione quais alunos podem visualizar e baixar este material.</p>
-      <div class="field" style="margin-bottom:.75rem">
-        <input id="access-search" type="search" placeholder="Filtrar aluno por nome…">
-      </div>
-      <div id="access-users-list" class="users-checklist"></div>
-      <div class="form-actions" style="margin-top:1rem">
-        <button type="button" class="btn" id="cancel-access-btn">Cancelar</button>
-        <button type="button" class="btn btn-primary" id="save-access-btn">Salvar permissões</button>
-      </div>
-    </div>
-  </dialog>
-
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Modelos das páginas -->
@@ -292,7 +269,7 @@
             <div>
               <p class="eyebrow">Diretório de Contatos</p>
               <h2>Integrantes do site</h2>
-              <p class="lead">Acesso rápido aos dados de contato (celular e e-mail) de todos os alunos, fichas de acesso e administradores cadastrados.</p>
+              <p class="lead">Acesso rápido aos contatos (celular e e-mail) dos administradores, das fichas de acesso e dos cadastros antigos.</p>
             </div>
           </header>
 
@@ -301,8 +278,7 @@
           <div class="category-pills" id="members-filter-pills" role="tablist" aria-label="Filtrar integrantes">
             <button type="button" class="pill-btn active" data-mfilter="all">Todos</button>
             <button type="button" class="pill-btn" data-mfilter="admin">Administradores</button>
-            <button type="button" class="pill-btn" data-mfilter="approved">Alunos aprovados</button>
-            <button type="button" class="pill-btn" data-mfilter="pending">Aguardando aprovação</button>
+            <button type="button" class="pill-btn" data-mfilter="legacy">Cadastros antigos</button>
             <button type="button" class="pill-btn" data-mfilter="visitors">Fichas de acesso</button>
           </div>
 
@@ -311,7 +287,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
               </svg>
-              <input id="members-q" type="search" placeholder="Buscar integrante por nome, e-mail, curso ou celular…" autocomplete="off">
+              <input id="members-q" type="search" placeholder="Buscar por nome, e-mail, curso ou celular…" autocomplete="off">
             </div>
             <select id="members-sort" aria-label="Ordenar integrantes">
               <option value="az">Nome (A – Z)</option>
@@ -333,20 +309,9 @@
         <div>
           <p class="eyebrow">Administração</p>
           <h2>Moderação do site</h2>
-          <p class="lead">Aprove solicitações de entrada de novos alunos e revise os materiais enviados antes de irem ao ar.</p>
+          <p class="lead">Revise os materiais enviados pelos visitantes antes de irem ao ar.</p>
         </div>
       </header>
-
-      <section class="panel" style="margin-bottom:2rem">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem">
-          <div>
-            <h3>Solicitações de acesso de alunos</h3>
-            <p class="hint">Alunos aprovados podem acessar materiais privados compartilhados com eles.</p>
-          </div>
-          <span class="count" id="users-mod-count" style="margin:0"></span>
-        </div>
-        <div id="pending-users-list" class="pending-users-list"></div>
-      </section>
 
       <h3 style="margin-bottom:.75rem">Materiais aguardando aprovação</h3>
       <p class="count" id="mod-count" hidden></p>
@@ -369,33 +334,6 @@
           <span>Categoria</span>
           <select id="up-category" name="category" required></select>
         </label>
-
-        <div class="field">
-          <span>Visibilidade</span>
-          <div class="visibility-group" role="radiogroup" aria-label="Visibilidade do material">
-            <label class="vis-option">
-              <input type="radio" name="visibility" value="public" checked>
-              <div>
-                <strong>Público</strong>
-                <small>Todos os visitantes e alunos podem ver e baixar após aprovação</small>
-              </div>
-            </label>
-            <label class="vis-option">
-              <input type="radio" name="visibility" value="private">
-              <div>
-                <strong>Privado</strong>
-                <small>Apenas você, admins e alunos que você liberar</small>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div id="private-users-box" class="field private-box" hidden>
-          <span>Quem pode acessar este material privado?</span>
-          <small style="margin-bottom:.4rem">Você e os administradores já têm acesso automático.</small>
-          <input id="up-user-search" type="search" placeholder="Buscar colega por nome…" style="margin-bottom:.5rem">
-          <div id="up-users-list" class="users-checklist"></div>
-        </div>
 
         <label class="field">
           <span>Título</span>
@@ -533,7 +471,7 @@
           <li>Navegue livremente pelas categorias no topo ou use a busca para encontrar qualquer material.</li>
           <li>Use o botão flutuante <strong>Enviar</strong> no canto inferior direito para publicar um arquivo, um link externo ou ambos.</li>
           <li>Os envios passam pela aprovação dos administradores antes de aparecerem no site.</li>
-          <li>Administradores podem clicar em <strong>Entrar ADM</strong> no topo para acessar moderação, mural e diretório de integrantes.</li>
+          <li>Administradores entram pelo botão <strong>Entrar ADM</strong> no topo para usar a moderação, o mural e o diretório de integrantes.</li>
         </ul>
 
         <h3>Boas práticas</h3>
