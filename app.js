@@ -1226,22 +1226,99 @@
     return list;
   }
 
-  function buildCatalogRows(p) {
-    const entries = [
-      { label: 'Aluno(a) / Autor(a)', val: p.student_name },
-      { label: 'Professora / Orientadora', val: p.teacher_name },
-      { label: 'Curso específico', val: p.course_name },
-      { label: 'Data de criação', val: p.work_date },
-      { label: 'Material / Recursos utilizados', val: p.materials_used },
-      { label: 'Observações acadêmicas', val: p.academic_notes },
-    ].filter((item) => item.val && String(item.val).trim() !== '');
+  // ---------- Detalhes do material (janela) ----------
+  const detailModal = $('#detail-modal');
+  const FILE_IMG_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 
-    if (!entries.length) return '';
-    return entries.map((item) => `
-      <div class="detail-row">
-        <strong>${esc(item.label)}</strong>
-        <span>${esc(item.val)}</span>
-      </div>`).join('');
+  function openDialog(d) {
+    if (!d) return;
+    if (typeof d.showModal === 'function') d.showModal();
+    else d.setAttribute('open', '');
+  }
+
+  function closeDialog(d) {
+    if (!d) return;
+    if (typeof d.close === 'function') d.close();
+    else d.removeAttribute('open');
+  }
+
+  function detailRowsHtml(p) {
+    const size = p.file_size ? fmtSize(p.file_size) : '';
+    const missing = '<em class="detail-missing">Não informado</em>';
+    const rows = [
+      { label: 'Descrição completa', val: p.description, wide: true },
+      { label: 'Aluno(a) / Autor(a)', val: p.student_name, always: true },
+      { label: 'Professor(a) / Orientador(a)', val: p.teacher_name, always: true },
+      { label: 'Curso / Disciplina', val: p.course_name, always: true },
+      { label: 'Criado em (data ou semestre)', val: p.work_date, always: true },
+      { label: 'Publicado no site em', val: fmtDateTime(p.created_at) },
+      { label: 'Enviado por', val: p.author_name },
+      { label: 'Arquivo', val: p.file_name ? `${p.file_name}${size ? ` · ${size}` : ''}` : '' },
+      { label: 'Material / Recursos utilizados', val: p.materials_used, wide: true },
+      { label: 'Observações acadêmicas', val: p.academic_notes, wide: true },
+    ];
+    return rows
+      .filter((r) => r.always || (r.val && String(r.val).trim() !== ''))
+      .map((r) => `
+        <div class="detail-row${r.wide ? ' wide' : ''}">
+          <strong>${esc(r.label)}</strong>
+          ${r.val && String(r.val).trim() ? `<span>${esc(r.val)}</span>` : missing}
+        </div>`).join('');
+  }
+
+  async function openDetails(id) {
+    const p = findPostById(id);
+    if (!p || !detailModal) return;
+    const cat = CATS[p.category] ? p.category : 'estagio';
+    const meta = CATS[cat];
+    const link = p.link_url ? safeUrl(p.link_url) : null;
+
+    detailModal.dataset.cat = cat;
+    $('#detail-cat').textContent = meta.label;
+    $('#detail-title').textContent = p.title;
+    $('#detail-grid').innerHTML = detailRowsHtml(p);
+    $('#detail-actions').innerHTML = `
+      ${link ? `<a class="btn btn-primary btn-sm" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
+      ${link ? `<button type="button" class="btn btn-sm" data-dcopy="${esc(p.id)}">${icon('copy')}Copiar link</button>` : ''}
+      ${p.file_path ? `<button type="button" class="btn btn-sm${link ? '' : ' btn-primary'}" data-ddl="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}`;
+
+    const media = $('#detail-media');
+    const img = $('#detail-img');
+    const mediaLink = $('#detail-media-link');
+    media.hidden = true;
+    img.removeAttribute('src');
+    openDialog(detailModal);
+
+    let url = getCoverUrl(p.cover_path);
+    if (!url && p.file_path && FILE_IMG_EXT.includes(getExt(p.file_path))) {
+      const { data } = await sb.storage.from(BUCKET).createSignedUrl(p.file_path, 3600);
+      url = data && data.signedUrl ? data.signedUrl : null;
+    }
+    if (url && detailModal.open) {
+      img.src = url;
+      img.alt = `Imagem de ${p.title}`;
+      mediaLink.href = url;
+      media.hidden = false;
+    }
+  }
+
+  if (detailModal) {
+    const closeBtn = $('#detail-close');
+    if (closeBtn) closeBtn.addEventListener('click', () => closeDialog(detailModal));
+    detailModal.addEventListener('click', (e) => { if (e.target === detailModal) closeDialog(detailModal); });
+    detailModal.addEventListener('close', () => {
+      const img = $('#detail-img');
+      if (img) img.removeAttribute('src');
+    });
+    const actionsBox = $('#detail-actions');
+    if (actionsBox) {
+      actionsBox.addEventListener('click', (e) => {
+        const dl = e.target.closest('[data-ddl]');
+        if (dl) return downloadPost(dl.dataset.ddl, dl);
+        const cp = e.target.closest('[data-dcopy]');
+        if (cp) copyPostLink(cp.dataset.dcopy);
+      });
+    }
   }
 
   function cardHtml(p) {
@@ -1251,13 +1328,12 @@
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
-    const detailsHtml = buildCatalogRows(p);
-    const detailsId = `details-${esc(p.id)}`;
 
     return `
       <article class="card" data-cat="${cat}">
         <div class="card-cover">
           ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
+          <button type="button" class="cover-btn" data-action="details" data-id="${esc(p.id)}" aria-label="Ver detalhes de ${esc(p.title)}"></button>
           <span class="badge">${icon(cat)}${esc(meta.label)}</span>
           ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
         </div>
@@ -1269,13 +1345,12 @@
             <span>${esc(fmtDate(p.created_at))}</span>
             ${size ? `<span>${esc(size)}</span>` : ''}
           </div>
-          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
         </div>
         <div class="card-actions">
           ${link ? `<a class="btn btn-primary btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
-          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
+          <button type="button" class="btn btn-sm btn-details" data-action="details" data-id="${esc(p.id)}">${icon('info')}Detalhes</button>
           ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
         </div>
       </article>`;
@@ -1311,19 +1386,10 @@
     grid.innerHTML = list.map(cardHtml).join('');
   }
 
-  function toggleCardDetails(btn) {
-    const target = document.getElementById(btn.dataset.target);
-    if (!target) return;
-    const willOpen = target.hidden;
-    target.hidden = !willOpen;
-    btn.setAttribute('aria-expanded', String(willOpen));
-    btn.innerHTML = `${icon('info')}${willOpen ? 'Ocultar' : 'Detalhes'}`;
-  }
-
   function onGridClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
+    if (btn.dataset.action === 'details') return openDetails(btn.dataset.id);
     if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
     if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
     if (btn.dataset.action === 'delete') deletePost(btn.dataset.id, btn, false);
@@ -1337,13 +1403,12 @@
     const link = p.link_url ? safeUrl(p.link_url) : null;
     const size = p.file_size ? fmtSize(p.file_size) : '';
     const isPriv = p.visibility === 'private';
-    const detailsHtml = buildCatalogRows(p);
-    const detailsId = `mod-details-${esc(p.id)}`;
 
     return `
       <article class="card" data-cat="${cat}">
         <div class="card-cover">
           ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : icon(cat)}
+          <button type="button" class="cover-btn" data-action="details" data-id="${esc(p.id)}" aria-label="Ver detalhes de ${esc(p.title)}"></button>
           <span class="badge">${icon(cat)}${esc(meta.label)}</span>
           ${isPriv ? `<span class="badge badge-private" title="Acesso restrito">${icon('lock')}Privado</span>` : ''}
         </div>
@@ -1355,12 +1420,11 @@
             <span>${esc(fmtDate(p.created_at))}</span>
             ${size ? `<span>${esc(size)}</span>` : ''}
           </div>
-          ${detailsHtml ? `<div class="card-details" id="${detailsId}" hidden>${detailsHtml}</div>` : ''}
         </div>
         <div class="card-actions">
           ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
-          ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
+          <button type="button" class="btn btn-sm btn-details" data-action="details" data-id="${esc(p.id)}">${icon('info')}Detalhes</button>
           <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
           <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
         </div>
@@ -1391,7 +1455,7 @@
   function onModerationClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
+    if (btn.dataset.action === 'details') return openDetails(btn.dataset.id);
     const id = btn.dataset.id;
     if (btn.dataset.action === 'download') downloadPost(id, btn);
     if (btn.dataset.action === 'approve') approvePost(id, btn);
@@ -1569,6 +1633,7 @@
     const visitorClassroom = form.elements.visitor_classroom ? form.elements.visitor_classroom.value.trim() : '';
 
     if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
+    if (description.length < 20) return fail('Escreva uma descrição mais completa (mínimo de 20 caracteres): ela aparece no botão Detalhes do material.');
     const link = rawLink ? safeUrl(rawLink) : null;
     if (rawLink && !link) return fail('Digite um link válido, começando com http:// ou https://.');
     if (!link && !file) return fail('Envie um arquivo ou informe um link.');
