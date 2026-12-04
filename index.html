@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07080c">
   <title>Blog letras campus III</title>
+  <meta name="description" content="Avisos e materiais compartilhados pelo Blog de Letras Campus III">
+  <link rel="canonical" href="https://SEU-DOMINIO.com.br/">
+
+  <!-- Prévia ao compartilhar o link (WhatsApp, Instagram, Telegram...) -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Blog Letras Campus III">
+  <meta property="og:title" content="Blog Letras Campus III">
+  <meta property="og:description" content="Avisos e materiais compartilhados pelo Blog de Letras Campus III">
+  <meta property="og:url" content="https://SEU-DOMINIO.com.br/">
+  <meta property="og:image" content="https://SEU-DOMINIO.com.br/academia_digital.jpeg">
+  <meta property="og:image:alt" content="Logo do Blog Letras Campus III">
+  <meta name="twitter:card" content="summary">
   <script>
     try {
       const t = localStorage.getItem('blc3-theme');
@@ -29,56 +42,6 @@
     <p>Carregando…</p>
   </div>
 
-  <!-- Aviso caso config.js ainda não tenha sido preenchido -->
-  <section id="setup-warning" class="auth-wrap" hidden>
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="logo">
-          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
-        </span>
-        <div>
-          <span class="eyebrow">Campus III · Letras</span>
-          <h1 data-site-name>Blog letras campus III</h1>
-        </div>
-      </div>
-      <h2>Configuração pendente</h2>
-      <p class="lead" style="margin-top:.6rem">
-        Abra o arquivo <code>config.js</code> e cole o <strong>Project URL</strong> e a chave
-        <strong>anon public</strong> do seu projeto no Supabase.
-      </p>
-      <p class="hint" style="margin-top:1rem">
-        O passo a passo completo está no arquivo <code>README.md</code>.
-      </p>
-    </div>
-  </section>
-
-  <!-- Tela de conta aguardando aprovação de um administrador -->
-  <section id="pending-view" class="auth-wrap" hidden>
-    <div class="auth-card" style="text-align:center">
-      <div class="auth-brand" style="justify-content:center;text-align:left">
-        <span class="logo">
-          <img src="academia_digital.jpeg" alt="Logo Blog letras campus III">
-        </span>
-        <div>
-          <span class="eyebrow">Campus III · Letras</span>
-          <h1 data-site-name>Blog letras campus III</h1>
-        </div>
-      </div>
-      <h2>Cadastro em análise</h2>
-      <p class="lead" style="margin-top:.75rem">
-        Olá, <strong id="pending-user-name">aluno</strong>! Sua solicitação de acesso foi recebida.
-      </p>
-      <p class="hint" style="margin-top:.75rem;line-height:1.6">
-        Um administrador precisa aprovar sua entrada antes que você possa acessar recursos restritos no site.
-        Esta tela verifica a aprovação automaticamente.
-      </p>
-      <div class="form-actions" style="justify-content:center;margin-top:1.5rem">
-        <button type="button" id="pending-refresh-btn" class="btn btn-primary">Verificar aprovação</button>
-        <button type="button" id="pending-logout-btn" class="btn">Sair</button>
-      </div>
-    </div>
-  </section>
-
   <!-- Tela de login / acesso administrativo -->
   <section id="auth-view" class="auth-wrap" hidden>
     <div class="auth-card">
@@ -89,19 +52,14 @@
         <div>
           <span class="eyebrow">Campus III · Letras</span>
           <h1 data-site-name>Blog letras campus III</h1>
-          <p>Área de acesso para administradores e colaboradores.</p>
+          <p>Área restrita aos administradores.</p>
         </div>
-      </div>
-
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="login">Entrar ADM</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="register">Solicitar acesso</button>
       </div>
 
       <form id="form-login" novalidate>
         <label class="field">
           <span>E-mail</span>
-          <input name="email" type="email" autocomplete="email" required placeholder="voce@servidor.uepb.edu.br">
+          <input name="email" type="email" autocomplete="email" required placeholder="seu@email.com">
         </label>
         <label class="field">
           <span>Senha</span>
@@ -116,31 +74,6 @@
         <a href="#/home" id="back-to-site-link" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
       </form>
 
-      <form id="form-register" hidden novalidate>
-        <label class="field">
-          <span>Seu nome completo</span>
-          <input name="name" type="text" autocomplete="name" required maxlength="60" placeholder="Como seu nome aparece nas postagens">
-        </label>
-        <label class="field">
-          <span>E-mail</span>
-          <input name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com">
-        </label>
-        <label class="field">
-          <span>Celular / WhatsApp <small>(com DDD)</small></span>
-          <input name="phone" type="tel" autocomplete="tel" required maxlength="20" placeholder="(98) 99999-9999">
-        </label>
-        <label class="field">
-          <span>Senha <small>(mínimo 8 caracteres)</small></span>
-          <input name="password" type="password" autocomplete="new-password" required minlength="8" placeholder="••••••••">
-        </label>
-        <label class="check">
-          <input type="checkbox" class="toggle-pass">
-          <span>Mostrar senha</span>
-        </label>
-        <p class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block">Solicitar cadastro</button>
-        <a href="#/home" class="btn btn-block" style="margin-top:.65rem;text-align:center">Voltar ao site</a>
-      </form>
     </div>
   </section>
 
@@ -328,9 +261,6 @@
           <button type="button" class="btn btn-sm" id="notices-more-btn">Ver mais avisos</button>
         </div>
       </section>
-
-      <!-- Atalhos para as categorias (exibidos apenas na Home) -->
-      <nav id="shortcuts" class="shortcuts" aria-label="Atalhos das categorias" hidden></nav>
 
       <!-- Contagem e ordenação (a busca fica no topo do site) -->
       <div class="list-head">
@@ -616,7 +546,7 @@
     </section>
   </template>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
