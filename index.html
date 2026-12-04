@@ -200,6 +200,74 @@
     </div>
   </dialog>
 
+  <!-- Editar material (admin) -->
+  <dialog id="edit-modal" class="modal modal-wide" aria-labelledby="edit-title">
+    <form class="modal-card" id="form-edit" novalidate>
+      <div class="modal-head">
+        <h3 id="edit-title">Editar material</h3>
+        <button type="button" class="icon-btn" id="edit-close" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <label class="field">
+        <span>Categoria</span>
+        <select name="category" required></select>
+      </label>
+      <label class="field">
+        <span>Título</span>
+        <input name="title" type="text" required maxlength="80">
+      </label>
+      <label class="field">
+        <span>Descrição completa</span>
+        <textarea name="description" rows="5" required maxlength="1000"></textarea>
+      </label>
+      <label class="field">
+        <span>Link <small>(opcional)</small></span>
+        <input name="link" type="text" inputmode="url" maxlength="500" placeholder="https://…">
+      </label>
+
+      <fieldset class="catalog-fieldset">
+        <legend>Informações do trabalho</legend>
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Aluno(a) / Autor(a)</span>
+            <input name="student_name" type="text" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Professor(a) / Orientador(a)</span>
+            <input name="teacher_name" type="text" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Curso / Disciplina</span>
+            <input name="course_name" type="text" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Criado em <small>(data ou semestre)</small></span>
+            <input name="work_date" type="text" maxlength="60">
+          </label>
+        </div>
+        <label class="field">
+          <span>Material / Recursos utilizados</span>
+          <input name="materials_used" type="text" maxlength="200">
+        </label>
+        <label class="field">
+          <span>Observações acadêmicas</span>
+          <textarea name="academic_notes" rows="3" maxlength="500"></textarea>
+        </label>
+      </fieldset>
+
+      <p class="hint" id="edit-file-note"></p>
+      <p class="form-error" id="edit-error" role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Salvar alterações</button>
+        <button type="button" class="btn" id="edit-cancel">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Modelos das páginas -->
