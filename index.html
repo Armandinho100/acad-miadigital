@@ -175,6 +175,31 @@
     </footer>
   </div>
 
+  <!-- Detalhes do material -->
+  <dialog id="detail-modal" class="modal modal-wide" aria-labelledby="detail-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow" id="detail-cat"></p>
+          <h3 id="detail-title"></h3>
+        </div>
+        <button type="button" class="icon-btn" id="detail-close" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <figure class="detail-media" id="detail-media" hidden>
+        <a id="detail-media-link" href="#" target="_blank" rel="noopener noreferrer" title="Abrir imagem em tamanho real">
+          <img id="detail-img" alt="">
+        </a>
+        <figcaption class="hint">Toque na imagem para abrir em tamanho real.</figcaption>
+      </figure>
+      <div class="detail-grid" id="detail-grid"></div>
+      <div class="form-actions detail-actions" id="detail-actions"></div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <!-- Modelos das páginas -->
@@ -341,8 +366,8 @@
         </label>
 
         <label class="field">
-          <span>Descrição <small id="desc-count">0/1000</small></span>
-          <textarea name="description" rows="4" maxlength="1000" placeholder="Explique do que se trata, como usar ou o que há no arquivo."></textarea>
+          <span>Descrição completa <small id="desc-count">0/1000</small></span>
+          <textarea name="description" rows="5" required minlength="20" maxlength="1000" placeholder="Explique do que se trata, para quem serve, como usar e o que há no arquivo (mínimo de 20 caracteres)."></textarea>
         </label>
 
         <label class="field">
@@ -382,14 +407,15 @@
         </div>
 
         <fieldset class="catalog-fieldset">
-          <legend>Ficha de catalogação acadêmica <small>(opcional)</small></legend>
+          <legend>Informações do trabalho <small>(recomendado)</small></legend>
+          <p class="hint" style="margin-bottom:.85rem">Quanto mais completo, melhor: tudo isso aparece no botão <strong>Detalhes</strong> do material.</p>
           <div class="field-grid-2">
             <label class="field">
               <span>Aluno(a) / Autor(a)</span>
               <input name="student_name" type="text" maxlength="100" placeholder="Nome do autor do trabalho">
             </label>
             <label class="field">
-              <span>Professora / Orientadora</span>
+              <span>Professor(a) / Orientador(a)</span>
               <input name="teacher_name" type="text" maxlength="100" placeholder="Nome do docente">
             </label>
           </div>
@@ -399,7 +425,7 @@
               <input name="course_name" type="text" maxlength="100" placeholder="Ex.: Letras Português, Literatura Brasileira…">
             </label>
             <label class="field">
-              <span>Data / Semestre de criação</span>
+              <span>Criado em <small>(data ou semestre)</small></span>
               <input name="work_date" type="text" maxlength="40" placeholder="Ex.: 2026.1 ou 15/10/2026">
             </label>
           </div>
