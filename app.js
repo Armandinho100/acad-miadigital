@@ -1062,6 +1062,99 @@
     toast(fromModeration ? 'Envio recusado e removido.' : 'Publicação excluída.', 'success');
   }
 
+  // ---------- Editar material (apenas admins) ----------
+  const editModal = $('#edit-modal');
+  const editForm = $('#form-edit');
+  let editingId = null;
+
+  function openEdit(id) {
+    if (!isAdmin()) return toast('Apenas os administradores podem editar publicações.', 'error');
+    const p = findPostById(id);
+    if (!p || !editModal || !editForm) return;
+    editingId = id;
+    const f = editForm.elements;
+    f.category.innerHTML = Object.entries(CATS).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('');
+    f.category.value = CATS[p.category] ? p.category : Object.keys(CATS)[0];
+    f.title.value = p.title || '';
+    f.description.value = p.description || '';
+    f.link.value = p.link_url || '';
+    f.student_name.value = p.student_name || '';
+    f.teacher_name.value = p.teacher_name || '';
+    f.course_name.value = p.course_name || '';
+    f.work_date.value = p.work_date || '';
+    f.materials_used.value = p.materials_used || '';
+    f.academic_notes.value = p.academic_notes || '';
+    const err = $('#edit-error');
+    if (err) err.hidden = true;
+    const fileNote = $('#edit-file-note');
+    if (fileNote) {
+      fileNote.textContent = p.file_name
+        ? `Arquivo atual: ${p.file_name}. Para trocar o arquivo ou a capa, publique de novo e exclua este material.`
+        : '';
+    }
+    openDialog(editModal);
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    const err = $('#edit-error');
+    const fail = (msg) => {
+      if (!err) return;
+      err.textContent = msg;
+      err.hidden = false;
+      err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    if (err) err.hidden = true;
+    if (!isAdmin()) return fail('Apenas administradores podem editar.');
+    const p = findPostById(editingId);
+    if (!p) return fail('Material não encontrado. Recarregue a página.');
+
+    const f = editForm.elements;
+    const title = f.title.value.trim();
+    const description = f.description.value.trim();
+    const rawLink = f.link.value.trim();
+    const link = rawLink ? safeUrl(rawLink) : null;
+    if (title.length < 3) return fail('O título precisa ter pelo menos 3 caracteres.');
+    if (description.length < 20) return fail('A descrição precisa ter pelo menos 20 caracteres.');
+    if (rawLink && !link) return fail('Digite um link válido, começando com http:// ou https://.');
+    if (!link && !p.file_path) return fail('O material precisa ter um arquivo ou um link.');
+
+    const changes = {
+      category: f.category.value,
+      title,
+      description,
+      link_url: link,
+      student_name: f.student_name.value.trim() || null,
+      teacher_name: f.teacher_name.value.trim() || null,
+      course_name: f.course_name.value.trim() || null,
+      work_date: f.work_date.value.trim() || null,
+      materials_used: f.materials_used.value.trim() || null,
+      academic_notes: f.academic_notes.value.trim() || null,
+    };
+
+    const btn = $('button[type="submit"]', editForm);
+    setBusy(btn, true, 'Salvando…');
+    const { data, error } = await sb.from('posts').update(changes).eq('id', p.id).select('id');
+    setBusy(btn, false);
+    if (error) return fail(`Não foi possível salvar (${formatSupabaseError(error)}).`);
+    if (!data || data.length === 0) return fail('Você não tem permissão para editar este item.');
+
+    Object.assign(p, changes);
+    closeDialog(editModal);
+    if (view.dataset.route === 'moderacao') renderModerationGrid();
+    else renderGrid();
+    toast('Informações atualizadas.', 'success');
+  }
+
+  if (editModal && editForm) {
+    editForm.addEventListener('submit', saveEdit);
+    const cancel = $('#edit-cancel');
+    if (cancel) cancel.addEventListener('click', () => closeDialog(editModal));
+    const x = $('#edit-close');
+    if (x) x.addEventListener('click', () => closeDialog(editModal));
+    editModal.addEventListener('click', (ev) => { if (ev.target === editModal) closeDialog(editModal); });
+  }
+
   // ---------- Roteador ----------
   const view = $('#view');
 
@@ -1351,6 +1444,7 @@
           ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
           <button type="button" class="btn btn-sm btn-details" data-action="details" data-id="${esc(p.id)}">${icon('info')}Detalhes</button>
+          ${canDelete() ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.title)}" title="Editar informações">${icon('edit')}</button>` : ''}
           ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
         </div>
       </article>`;
@@ -1392,6 +1486,7 @@
     if (btn.dataset.action === 'details') return openDetails(btn.dataset.id);
     if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
     if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
+    if (btn.dataset.action === 'edit') return openEdit(btn.dataset.id);
     if (btn.dataset.action === 'delete') deletePost(btn.dataset.id, btn, false);
   }
 
@@ -1425,6 +1520,7 @@
           ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
           <button type="button" class="btn btn-sm btn-details" data-action="details" data-id="${esc(p.id)}">${icon('info')}Detalhes</button>
+          <button type="button" class="btn btn-sm btn-icon-only" data-action="edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.title)}" title="Editar antes de aprovar">${icon('edit')}</button>
           <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
           <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
         </div>
@@ -1457,6 +1553,7 @@
     if (!btn) return;
     if (btn.dataset.action === 'details') return openDetails(btn.dataset.id);
     const id = btn.dataset.id;
+    if (btn.dataset.action === 'edit') return openEdit(id);
     if (btn.dataset.action === 'download') downloadPost(id, btn);
     if (btn.dataset.action === 'approve') approvePost(id, btn);
     if (btn.dataset.action === 'reject') deletePost(id, btn, true);
@@ -1689,8 +1786,9 @@
       };
       if (!isAdmin()) payload.status = 'pending';
 
-      const { data: inserted, error } = await sb.from('posts').insert(payload).select('id').single();
-      if (error || !inserted) {
+      // Sem .select(): visitantes não têm permissão de leitura sobre posts pendentes.
+      const { error } = await sb.from('posts').insert(payload);
+      if (error) {
         throw new Error(`Banco de dados: ${formatSupabaseError(error)}`);
       }
 
