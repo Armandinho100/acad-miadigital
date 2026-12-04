@@ -1,7 +1,7 @@
 // =====================================================
 //  BLOG LETRAS CAMPUS III — lógica do site
-//  Modo público, entrada ADM, mural de avisos,
-//  listagem com catalogação expansível, moderação e integrantes.
+//  Site público: qualquer pessoa vê e envia materiais;
+//  só administradores têm senha (mural, moderação e integrantes).
 // =====================================================
 (() => {
   'use strict';
@@ -225,8 +225,6 @@
     profile: null,
     allProfiles: [],
     visitorIdentities: [],
-    usersList: [],
-    pendingUsers: [],
     usersLoaded: false,
     posts: [],
     pendingPosts: [],
@@ -242,13 +240,11 @@
 
   const isAdmin = () => Boolean(state.profile && state.profile.role === 'admin' && state.profile.approved);
   const canDelete = () => isAdmin();
-  const canManageAccess = (p) => Boolean(p && p.visibility === 'private' && state.user && (isAdmin() || p.user_id === state.user.id));
 
   // ---------- Telas ----------
   const screens = {
     splash: $('#splash'),
     auth: $('#auth-view'),
-    pending: $('#pending-view'),
     app: $('#app'),
   };
   function showScreen(name) {
@@ -288,20 +284,11 @@
   window.addEventListener('resize', syncScrollUi, { passive: true });
 
   // ---------- Verificação da configuração ----------
-  const configured = Boolean(
-    CFG.SUPABASE_URL
-    && CFG.SUPABASE_KEY
-    && !String(CFG.SUPABASE_URL).startsWith('COLE_')
-    && !String(CFG.SUPABASE_KEY).startsWith('COLE_')
-  );
-
-  if (!configured || !window.supabase) {
+  if (!CFG.SUPABASE_URL || !CFG.SUPABASE_KEY || !window.supabase) {
     showScreen(null);
-    const setupWarn = $('#setup-warning');
-    if (setupWarn) setupWarn.hidden = false;
-    if (!window.supabase) {
-      const lead = $('#setup-warning .lead');
-      if (lead) lead.textContent = 'Não foi possível carregar a biblioteca do Supabase. Verifique sua conexão e recarregue a página.';
+    if (screens.splash) {
+      screens.splash.hidden = false;
+      screens.splash.innerHTML = '<p>Não foi possível carregar o site. Verifique sua conexão e recarregue a página.</p>';
     }
     return;
   }
@@ -335,26 +322,7 @@
     });
   }
 
-  // ---------- Login ADM / Solicitar Cadastro / Sair ----------
-  $$('.tab').forEach((tab) => tab.addEventListener('click', () => {
-    const which = tab.dataset.tab;
-    $$('.tab').forEach((t) => {
-      const on = t === tab;
-      t.classList.toggle('active', on);
-      t.setAttribute('aria-selected', String(on));
-    });
-    const fLogin = $('#form-login');
-    const fReg = $('#form-register');
-    if (fLogin) {
-      fLogin.hidden = which !== 'login';
-      setError(fLogin, '');
-    }
-    if (fReg) {
-      fReg.hidden = which !== 'register';
-      setError(fReg, '');
-    }
-  }));
-
+  // ---------- Login ADM / Sair ----------
   $$('.toggle-pass').forEach((cb) => cb.addEventListener('change', () => {
     const input = $('input[name="password"]', cb.closest('form'));
     if (input) input.type = cb.checked ? 'text' : 'password';
@@ -381,11 +349,9 @@
   function authMessage(error) {
     const m = ((error && error.message) || '').toLowerCase();
     if (m.includes('invalid login')) return 'E-mail ou senha incorretos.';
-    if (m.includes('already registered')) return 'Este e-mail já está cadastrado.';
     if (m.includes('rate limit')) return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
     if (m.includes('valid email') || m.includes('invalid email')) return 'Digite um e-mail válido.';
-    if (m.includes('password')) return 'A senha precisa ter pelo menos 8 caracteres.';
-    return 'Não foi possível concluir. Tente novamente.';
+    return 'Não foi possível entrar. Tente novamente.';
   }
 
   const loginForm = $('#form-login');
@@ -402,41 +368,6 @@
       const { error } = await sb.auth.signInWithPassword({ email, password });
       setBusy(btn, false);
       if (error) setError(f, authMessage(error));
-    });
-  }
-
-  const registerForm = $('#form-register');
-  if (registerForm) {
-    registerForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = e.currentTarget;
-      setError(f, '');
-      const name = f.elements.name.value.trim();
-      const email = f.elements.email.value.trim();
-      const phone = f.elements.phone.value.trim();
-      const password = f.elements.password.value;
-
-      if (name.length < 2) return setError(f, 'Digite seu nome completo.');
-      if (!email || !email.includes('@')) return setError(f, 'Digite um e-mail válido.');
-      if (phone.replace(/\D/g, '').length < 10) return setError(f, 'Digite um celular/WhatsApp válido com DDD.');
-      if (password.length < 8) return setError(f, 'A senha precisa ter pelo menos 8 caracteres.');
-
-      const btn = $('button[type="submit"]', f);
-      setBusy(btn, true, 'Enviando…');
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { name, phone } },
-      });
-      setBusy(btn, false);
-
-      if (error) return setError(f, authMessage(error));
-      f.reset();
-      if (!data.session) {
-        toast('Solicitação enviada! Confirme seu e-mail (se solicitado) e aguarde aprovação.', 'success');
-        const loginTab = $('.tab[data-tab="login"]');
-        if (loginTab) loginTab.click();
-      }
     });
   }
 
@@ -463,28 +394,6 @@
     });
   }
 
-  const pendingLogoutBtn = $('#pending-logout-btn');
-  if (pendingLogoutBtn) {
-    pendingLogoutBtn.addEventListener('click', () => sb.auth.signOut());
-  }
-
-  const pendingRefreshBtn = $('#pending-refresh-btn');
-  if (pendingRefreshBtn) {
-    pendingRefreshBtn.addEventListener('click', async () => {
-      if (!state.user) return;
-      setBusy(pendingRefreshBtn, true, 'Verificando…');
-      const prof = await loadProfile(state.user);
-      setBusy(pendingRefreshBtn, false);
-      if (prof && prof.approved) {
-        currentUserId = null;
-        const { data } = await sb.auth.getSession();
-        await handleSession(data?.session || null);
-      } else {
-        toast('Seu cadastro ainda está aguardando aprovação.', 'info');
-      }
-    });
-  }
-
   // ---------- Botões exclusivos de admin no topo ----------
   function updateAdminNav() {
     const navMod = $('#nav-mod');
@@ -499,7 +408,7 @@
       return;
     }
     navMod.hidden = false;
-    const totalPending = state.pendingPosts.length + state.pendingUsers.length;
+    const totalPending = state.pendingPosts.length;
     badge.textContent = String(totalPending);
     badge.hidden = totalPending === 0;
   }
@@ -527,42 +436,20 @@
   }
 
   async function loadAllUsers(force = false) {
-    if (state.usersLoaded && !force) return state.usersList;
-
-    if (isAdmin()) {
-      const [profRes, visRes] = await Promise.all([
-        sb.from('profiles')
-          .select('id, name, email, phone, role, approved, created_at')
-          .order('created_at', { ascending: false })
-          .limit(500),
-        sb.from('visitor_identities')
-          .select('id, email, full_name, whatsapp, course, classroom, created_at, updated_at')
-          .order('updated_at', { ascending: false })
-          .limit(500),
-      ]);
-
-      if (!profRes.error && profRes.data) {
-        state.allProfiles = profRes.data;
-        state.usersList = profRes.data.filter((u) => u.approved);
-        state.pendingUsers = profRes.data.filter((u) => !u.approved);
-      }
-      if (!visRes.error && visRes.data) {
-        state.visitorIdentities = visRes.data;
-      }
-      state.usersLoaded = true;
-    } else {
-      try {
-        const { data, error } = await sb.from('profiles_public')
-          .select('id, name, role, approved')
-          .order('name', { ascending: true })
-          .limit(500);
-        if (!error && data) {
-          state.usersList = data.filter((u) => u.approved);
-          state.usersLoaded = true;
-        }
-      } catch (_) {}
-    }
-    return state.usersList;
+    if (!isAdmin() || (state.usersLoaded && !force)) return;
+    const [profRes, visRes] = await Promise.all([
+      sb.from('profiles')
+        .select('id, name, email, phone, role, approved, created_at')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      sb.from('visitor_identities')
+        .select('id, email, full_name, whatsapp, course, classroom, created_at, updated_at')
+        .order('updated_at', { ascending: false })
+        .limit(500),
+    ]);
+    if (!profRes.error && profRes.data) state.allProfiles = profRes.data;
+    if (!visRes.error && visRes.data) state.visitorIdentities = visRes.data;
+    state.usersLoaded = true;
   }
 
   async function handleSession(session) {
@@ -572,8 +459,6 @@
       state.profile = { name: 'Visitante', role: 'guest', approved: true };
       state.allProfiles = [];
       state.visitorIdentities = [];
-      state.usersList = [];
-      state.pendingUsers = [];
       state.usersLoaded = false;
       state.pendingPosts = [];
       state.pendingLoaded = false;
@@ -605,10 +490,13 @@
       state.profile = { name: session.user.email, role: 'user', approved: false };
     }
 
-    if (!state.profile.approved && state.profile.role !== 'admin') {
-      const pendingNameEl = $('#pending-user-name');
-      if (pendingNameEl) pendingNameEl.textContent = state.profile.name || session.user.email;
-      showScreen('pending');
+    if (!isAdmin()) {
+      // Só administradores têm login: qualquer outra conta é desconectada.
+      currentUserId = null;
+      state.user = null;
+      state.profile = null;
+      await sb.auth.signOut();
+      toast('Esta conta não tem acesso de administrador.', 'error');
       return;
     }
 
@@ -651,14 +539,14 @@
     const statsEl = $('#members-stats');
     if (!statsEl) return;
     const admins = state.allProfiles.filter((u) => u.role === 'admin' && u.approved).length;
-    const approved = state.allProfiles.filter((u) => u.role !== 'admin' && u.approved).length;
+    const legacy = state.allProfiles.length - admins;
     const visitors = state.visitorIdentities.length;
     const total = state.allProfiles.length + visitors;
 
     statsEl.innerHTML = `
       <div class="stat-box"><strong>${total}</strong><span>Total na pasta</span></div>
       <div class="stat-box accent-2"><strong>${admins}</strong><span>Administradores</span></div>
-      <div class="stat-box accent-1"><strong>${approved}</strong><span>Alunos ativos</span></div>
+      <div class="stat-box accent-1"><strong>${legacy}</strong><span>Cadastros antigos</span></div>
       <div class="stat-box"><strong>${visitors}</strong><span>Fichas de acesso</span></div>
     `;
   }
@@ -690,8 +578,7 @@
     const term = q.trim().toLowerCase();
     const list = combinedDirectoryList().filter((u) => {
       if (tab === 'admin' && !(u._kind === 'profile' && u.role === 'admin' && u.approved)) return false;
-      if (tab === 'approved' && !(u._kind === 'profile' && u.role !== 'admin' && u.approved)) return false;
-      if (tab === 'pending' && !(u._kind === 'profile' && !u.approved)) return false;
+      if (tab === 'legacy' && !(u._kind === 'profile' && !(u.role === 'admin' && u.approved))) return false;
       if (tab === 'visitors' && u._kind !== 'visitor') return false;
       if (!term) return true;
       return [u.display_name, u.email, u.display_phone, u.course, u.classroom]
@@ -716,14 +603,12 @@
   function memberCardHtml(u) {
     const isVisitor = u._kind === 'visitor';
     const isAdm = !isVisitor && u.role === 'admin' && u.approved;
-    const statusClass = isAdm ? 'is-admin' : (!u.approved ? 'is-pending' : '');
+    const statusClass = isAdm ? 'is-admin' : '';
     const roleBadge = isVisitor
       ? '<span class="role-pill visitor">Ficha de acesso</span>'
       : isAdm
         ? '<span class="role-pill admin">Admin</span>'
-        : (u.approved
-          ? '<span class="role-pill approved">Aluno aprovado</span>'
-          : '<span class="role-pill pending">Pendente</span>');
+        : '<span class="role-pill approved">Cadastro antigo</span>';
 
     const email = u.email ? String(u.email).trim() : '';
     const phone = u.display_phone ? formatPhone(u.display_phone) : '';
@@ -860,73 +745,6 @@
         renderMembersGrid();
       }
     });
-  }
-
-  // ---------- Aprovação / recusa de alunos (apenas admins) ----------
-  function renderPendingUsers() {
-    const box = $('#pending-users-list');
-    const countEl = $('#users-mod-count');
-    if (!box) return;
-
-    const list = state.pendingUsers;
-    if (countEl) {
-      countEl.textContent = list.length === 1 ? '1 aluno aguardando' : `${list.length} alunos aguardando`;
-    }
-
-    if (list.length === 0) {
-      box.innerHTML = '<p class="hint">Nenhuma solicitação de cadastro pendente no momento.</p>';
-      return;
-    }
-
-    box.innerHTML = list.map((u) => {
-      const extra = [u.email, u.phone ? formatPhone(u.phone) : ''].filter(Boolean).join(' · ');
-      return `
-        <div class="pending-user-row">
-          <div>
-            <strong>${esc(u.name || 'Aluno')}</strong>
-            ${extra ? `<small style="display:block;color:var(--accent)">${esc(extra)}</small>` : ''}
-            <small style="display:block;color:var(--muted)">Solicitado em ${esc(fmtDateTime(u.created_at))}</small>
-          </div>
-          <div style="display:flex;gap:.45rem">
-            <button type="button" class="btn btn-primary btn-sm" data-user-action="approve" data-id="${esc(u.id)}">${icon('check')}Aprovar entrada</button>
-            <button type="button" class="btn btn-danger btn-sm" data-user-action="reject" data-id="${esc(u.id)}">${icon('x')}Recusar</button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  async function approveUser(userId, btn) {
-    if (!isAdmin()) return toast('Apenas administradores podem aprovar alunos.', 'error');
-    btn.disabled = true;
-    const { error } = await sb.from('profiles').update({ approved: true }).eq('id', userId);
-    btn.disabled = false;
-    if (error) return toast(`Não foi possível aprovar: ${formatSupabaseError(error)}`, 'error');
-
-    const approvedUser = state.pendingUsers.find((u) => u.id === userId);
-    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
-    if (approvedUser) {
-      approvedUser.approved = true;
-      state.usersList.push(approvedUser);
-    }
-    updateAdminNav();
-    renderPendingUsers();
-    toast('Aluno aprovado!', 'success');
-  }
-
-  async function rejectUser(userId, btn) {
-    if (!isAdmin()) return toast('Apenas administradores podem recusar cadastros.', 'error');
-    const target = state.pendingUsers.find((u) => u.id === userId);
-    if (!window.confirm(`Recusar e remover a solicitação de "${target?.name || 'aluno'}"?`)) return;
-    btn.disabled = true;
-    const { error } = await sb.rpc('reject_user', { target: userId });
-    btn.disabled = false;
-    if (error) return toast(`Não foi possível recusar: ${formatSupabaseError(error)}`, 'error');
-
-    state.pendingUsers = state.pendingUsers.filter((u) => u.id !== userId);
-    state.allProfiles = state.allProfiles.filter((u) => u.id !== userId);
-    updateAdminNav();
-    renderPendingUsers();
-    toast('Solicitação recusada e conta removida.', 'success');
   }
 
   // ---------- Dados: Mural de Avisos ----------
@@ -1116,120 +934,6 @@
     toast('Aviso excluído.', 'success');
   }
 
-  // ---------- Checklist de alunos (Privacidade) ----------
-  function renderUsersChecklist(container, selectedSet, excludeUserId, filterTerm = '') {
-    if (!container) return;
-    const term = filterTerm.trim().toLowerCase();
-    const candidates = state.usersList.filter((u) =>
-      u.id !== excludeUserId
-      && u.role !== 'admin'
-      && u.approved
-      && (!term || (u.name || '').toLowerCase().includes(term))
-    );
-
-    if (candidates.length === 0) {
-      container.innerHTML = '<p class="hint" style="padding:.5rem;">Nenhum aluno encontrado.</p>';
-      return;
-    }
-
-    container.innerHTML = candidates.map((u) => `
-      <label class="user-check-item">
-        <input type="checkbox" value="${esc(u.id)}" ${selectedSet.has(u.id) ? 'checked' : ''}>
-        <span>${esc(u.name || 'Aluno')}</span>
-      </label>
-    `).join('');
-  }
-
-  // ---------- Modal de gerenciamento de acesso ----------
-  const accessModal = $('#access-modal');
-  let modalPost = null;
-  let modalSelected = new Set();
-
-  function openModalElement(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.showModal === 'function') dlg.showModal();
-    else dlg.setAttribute('open', '');
-  }
-
-  function closeModalElement(dlg) {
-    if (!dlg) return;
-    if (typeof dlg.close === 'function') dlg.close();
-    else dlg.removeAttribute('open');
-  }
-
-  async function openAccessModal(postId) {
-    const p = findPostById(postId);
-    if (!p || !canManageAccess(p)) return;
-    modalPost = p;
-    modalSelected = new Set();
-
-    const titleEl = $('#access-modal-title');
-    if (titleEl) titleEl.textContent = `Acesso: ${p.title}`;
-    const listEl = $('#access-users-list');
-    const searchEl = $('#access-search');
-    if (searchEl) searchEl.value = '';
-    if (listEl) listEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando alunos…</p>';
-    openModalElement(accessModal);
-
-    await loadAllUsers();
-    const { data, error } = await sb.from('post_access').select('user_id').eq('post_id', p.id);
-    if (!error && data) {
-      data.forEach((row) => modalSelected.add(row.user_id));
-    }
-
-    renderUsersChecklist(listEl, modalSelected, p.user_id, '');
-  }
-
-  const accessSearchEl = $('#access-search');
-  if (accessSearchEl) {
-    accessSearchEl.addEventListener('input', (e) => {
-      if (!modalPost) return;
-      renderUsersChecklist($('#access-users-list'), modalSelected, modalPost.user_id, e.target.value);
-    });
-  }
-
-  const accessUsersListEl = $('#access-users-list');
-  if (accessUsersListEl) {
-    accessUsersListEl.addEventListener('change', (e) => {
-      if (e.target.type !== 'checkbox') return;
-      if (e.target.checked) modalSelected.add(e.target.value);
-      else modalSelected.delete(e.target.value);
-    });
-  }
-
-  const closeAccessModalBtn = $('#close-access-modal');
-  if (closeAccessModalBtn) closeAccessModalBtn.addEventListener('click', () => closeModalElement(accessModal));
-
-  const cancelAccessBtn = $('#cancel-access-btn');
-  if (cancelAccessBtn) cancelAccessBtn.addEventListener('click', () => closeModalElement(accessModal));
-
-  const saveAccessBtn = $('#save-access-btn');
-  if (saveAccessBtn) {
-    saveAccessBtn.addEventListener('click', async () => {
-      if (!modalPost) return;
-      setBusy(saveAccessBtn, true, 'Salvando…');
-
-      const { error: delErr } = await sb.from('post_access').delete().eq('post_id', modalPost.id);
-      if (delErr) {
-        setBusy(saveAccessBtn, false);
-        return toast(`Não foi possível atualizar as permissões: ${formatSupabaseError(delErr)}`, 'error');
-      }
-
-      const rows = Array.from(modalSelected).map((uid) => ({ post_id: modalPost.id, user_id: uid }));
-      if (rows.length > 0) {
-        const { error: insErr } = await sb.from('post_access').insert(rows);
-        if (insErr) {
-          setBusy(saveAccessBtn, false);
-          return toast(`Erro ao salvar alunos selecionados: ${formatSupabaseError(insErr)}`, 'error');
-        }
-      }
-
-      setBusy(saveAccessBtn, false);
-      closeModalElement(accessModal);
-      toast('Permissões de acesso atualizadas!', 'success');
-    });
-  }
-
   // ---------- Dados: Materiais ----------
   function getCoverUrl(path) {
     const entry = state.covers[path];
@@ -1375,7 +1079,12 @@
     if ((rawR === 'moderacao' || rawR === 'integrantes') && !isAdmin()) {
       history.replaceState(null, '', '#/home');
     }
-    $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === r));
+    $$('.nav a').forEach((a) => {
+      const on = a.dataset.route === r;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
     syncFabState(r);
     closeMenu();
     window.scrollTo(0, 0);
@@ -1424,12 +1133,9 @@
   // ---------- Atualizações automáticas ----------
   setInterval(async () => {
     if (!isAdmin() || document.hidden || !view) return;
-    await Promise.all([loadPendingPosts(), loadAllUsers(true)]);
+    await loadPendingPosts();
     updateAdminNav();
-    if (view.dataset.route === 'moderacao') {
-      renderModerationGrid();
-      renderPendingUsers();
-    }
+    if (view.dataset.route === 'moderacao') renderModerationGrid();
   }, 60000);
 
   // ---------- Página: listagem ----------
@@ -1462,7 +1168,6 @@
       const noticeForm = $('#notice-form');
       const moreBtn = $('#notices-more-btn');
       const noticesList = $('#notices-list');
-      const shortcuts = $('#shortcuts');
 
       if (newNoticeBtn) newNoticeBtn.addEventListener('click', () => openNoticeForm());
       if (cancelNoticeBtn) cancelNoticeBtn.addEventListener('click', closeNoticeForm);
@@ -1492,11 +1197,6 @@
       } else {
         loadNotices().then(() => { if (view.dataset.route === 'home') renderBoard(); });
       }
-
-      if (shortcuts) {
-        shortcuts.hidden = false;
-        renderShortcuts();
-      }
     }
 
     const gridEl = $('#grid');
@@ -1509,20 +1209,6 @@
         loadPosts().then(() => { if (view.dataset.route === r) renderGrid(); });
       }
     }
-  }
-
-  function renderShortcuts() {
-    const box = $('#shortcuts');
-    if (!box || box.hidden) return;
-    box.innerHTML = Object.entries(CATS).map(([key, meta]) => {
-      const total = state.posts.filter((p) => p.category === key).length;
-      const info = !state.loaded ? '&nbsp;' : total === 1 ? '1 material' : `${total} materiais`;
-      return `
-        <a class="shortcut" href="#/${key}" data-cat="${key}">
-          <span class="shortcut-icon">${icon(key)}</span>
-          <span class="shortcut-text"><strong>${esc(meta.label)}</strong><small>${info}</small></span>
-        </a>`;
-    }).join('');
   }
 
   function filteredPosts() {
@@ -1590,7 +1276,6 @@
           ${link ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="copy-link" data-id="${esc(p.id)}" aria-label="Copiar link de ${esc(p.title)}" title="Copiar link">${icon('copy')}</button>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main${link ? '' : ' btn-primary'}" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
           ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
-          ${canManageAccess(p) ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso de ${esc(p.title)}" title="Gerenciar quem tem acesso">${icon('users')}</button>` : ''}
           ${canDelete() ? `<button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="delete" data-id="${esc(p.id)}" aria-label="Excluir ${esc(p.title)}" title="Excluir material">${icon('x')}</button>` : ''}
         </div>
       </article>`;
@@ -1599,7 +1284,6 @@
   function renderGrid() {
     const grid = $('#grid');
     if (!grid) return;
-    renderShortcuts();
     const list = filteredPosts();
     const count = $('#count');
     if (count) {
@@ -1642,7 +1326,6 @@
     if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
     if (btn.dataset.action === 'download') downloadPost(btn.dataset.id, btn);
     if (btn.dataset.action === 'copy-link') copyPostLink(btn.dataset.id);
-    if (btn.dataset.action === 'access') openAccessModal(btn.dataset.id);
     if (btn.dataset.action === 'delete') deletePost(btn.dataset.id, btn, false);
   }
 
@@ -1678,7 +1361,6 @@
           ${link ? `<a class="btn btn-sm btn-main" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('external')}${esc(meta.action)}</a>` : ''}
           ${p.file_path ? `<button type="button" class="btn btn-sm btn-main" data-action="download" data-id="${esc(p.id)}">${icon('download')}Baixar</button>` : ''}
           ${detailsHtml ? `<button type="button" class="btn btn-sm btn-details" data-action="toggle-details" data-target="${detailsId}" aria-expanded="false">${icon('info')}Detalhes</button>` : ''}
-          ${isPriv ? `<button type="button" class="btn btn-sm btn-icon-only" data-action="access" data-id="${esc(p.id)}" aria-label="Gerenciar acesso" title="Ver/editar alunos liberados">${icon('users')}</button>` : ''}
           <button type="button" class="btn btn-primary btn-sm btn-main" data-action="approve" data-id="${esc(p.id)}">${icon('check')}Aprovar</button>
           <button type="button" class="btn btn-sm btn-danger btn-icon-only" data-action="reject" data-id="${esc(p.id)}" aria-label="Recusar ${esc(p.title)}" title="Recusar envio">${icon('x')}</button>
         </div>
@@ -1712,7 +1394,6 @@
     if (btn.dataset.action === 'toggle-details') return toggleCardDetails(btn);
     const id = btn.dataset.id;
     if (btn.dataset.action === 'download') downloadPost(id, btn);
-    if (btn.dataset.action === 'access') openAccessModal(id);
     if (btn.dataset.action === 'approve') approvePost(id, btn);
     if (btn.dataset.action === 'reject') deletePost(id, btn, true);
   }
@@ -1726,23 +1407,6 @@
     const modGrid = $('#mod-grid');
     if (modGrid) modGrid.addEventListener('click', onModerationClick);
 
-    const pendingUsersEl = $('#pending-users-list');
-    if (pendingUsersEl) {
-      pendingUsersEl.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-user-action]');
-        if (!btn) return;
-        if (btn.dataset.userAction === 'approve') approveUser(btn.dataset.id, btn);
-        if (btn.dataset.userAction === 'reject') rejectUser(btn.dataset.id, btn);
-      });
-    }
-
-    loadAllUsers(true).then(() => {
-      if (view.dataset.route === 'moderacao') {
-        updateAdminNav();
-        renderPendingUsers();
-      }
-    });
-
     if (state.pendingLoaded) {
       renderModerationGrid();
     } else if (modGrid) {
@@ -1752,11 +1416,8 @@
   }
 
   // ---------- Página: enviar ----------
-  let uploadSelectedUsers = new Set();
-
   function renderUpload() {
     view.replaceChildren($('#tpl-upload').content.cloneNode(true));
-    uploadSelectedUsers = new Set();
 
     const form = $('#form-upload');
     const select = $('#up-category');
@@ -1800,44 +1461,6 @@
           });
         }
       }
-    }
-
-    const privBox = $('#private-users-box');
-    const usersListEl = $('#up-users-list');
-    const userSearchEl = $('#up-user-search');
-    const visGroup = $('.visibility-group', form);
-    if (!state.user && visGroup) {
-      const privRadio = $('input[name="visibility"][value="private"]', form);
-      const pubRadio = $('input[name="visibility"][value="public"]', form);
-      if (pubRadio) pubRadio.checked = true;
-      if (privRadio) privRadio.closest('.vis-option').hidden = true;
-      if (privBox) privBox.hidden = true;
-    }
-
-    $$('input[name="visibility"]', form).forEach((radio) => {
-      radio.addEventListener('change', async () => {
-        const isPriv = radio.value === 'private' && radio.checked && Boolean(state.user);
-        if (privBox) privBox.hidden = !isPriv;
-        if (isPriv && usersListEl) {
-          usersListEl.innerHTML = '<p class="hint" style="padding:.5rem;">Carregando lista de alunos…</p>';
-          await loadAllUsers();
-          renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl ? userSearchEl.value : '');
-        }
-      });
-    });
-
-    if (userSearchEl && state.user) {
-      userSearchEl.addEventListener('input', () => {
-        renderUsersChecklist(usersListEl, uploadSelectedUsers, state.user.id, userSearchEl.value);
-      });
-    }
-
-    if (usersListEl) {
-      usersListEl.addEventListener('change', (e) => {
-        if (e.target.type !== 'checkbox') return;
-        if (e.target.checked) uploadSelectedUsers.add(e.target.value);
-        else uploadSelectedUsers.delete(e.target.value);
-      });
     }
 
     const hints = {
@@ -1926,8 +1549,6 @@
     if (errBox) errBox.hidden = true;
 
     const category = form.elements.category.value;
-    const checkedVis = $('input[name="visibility"]:checked', form)?.value || 'public';
-    const visibility = state.user && checkedVis === 'private' ? 'private' : 'public';
     const title = form.elements.title.value.trim();
     const description = form.elements.description.value.trim();
     const rawLink = form.elements.link.value.trim();
@@ -1988,7 +1609,7 @@
         title,
         description,
         category,
-        visibility,
+        visibility: 'public',
         link_url: link,
         file_path: filePath,
         file_name: file ? file.name : null,
@@ -2025,17 +1646,6 @@
         });
       }
 
-      if (state.user && visibility === 'private' && uploadSelectedUsers.size > 0) {
-        const accessRows = Array.from(uploadSelectedUsers).map((uid) => ({
-          post_id: inserted.id,
-          user_id: uid,
-        }));
-        const { error: accErr } = await sb.from('post_access').insert(accessRows);
-        if (accErr) {
-          console.error('Erro ao salvar permissões iniciais:', accErr);
-          toast('Material enviado, mas não foi possível salvar os colegas liberados.', 'error');
-        }
-      }
     } catch (err) {
       console.error(err);
       if (uploaded.length) await sb.storage.from(BUCKET).remove(uploaded);
